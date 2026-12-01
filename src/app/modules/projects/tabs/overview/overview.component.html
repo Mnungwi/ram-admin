@@ -1,288 +1,326 @@
-<div class="page-content fade-in" *ngIf="project">
+@if (loading) {
+  <div class="ov-skel">
+    @for (i of [1,2,3,4]; track i) { <div class="ov-skel-card"></div> }
+  </div>
+} @else if (error) {
+  <div class="alert alert-warning d-flex justify-content-between align-items-center">
+    <span>{{ error }}</span><button class="btn btn-sm btn-outline-secondary" (click)="load()">Retry</button>
+  </div>
+} @else if (d) {
 
-  <!-- TOP STAT CARDS -->
-  <div class="row mb-4">
-    <div class="col-xl col-md-4 col-sm-6 mb-3">
-      <div class="summary-stat-card">
-        <div class="icon icon-blue"><i class="fa fa-tasks"></i></div>
-        <div>
-          <div class="value">{{totalActivities}}</div>
-          <div class="label">Total Activities</div>
-          <div class="sub">{{completedActivities}} Completed</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-xl col-md-4 col-sm-6 mb-3">
-      <div class="summary-stat-card">
-        <div class="icon icon-purple"><i class="fa fa-wallet"></i></div>
-        <div>
-          <div class="value">{{ getTotalBudget() | currencyShort: project.currency }}</div>
-          <div class="label">Total Budget ({{project.currency}})</div>
-          <div class="sub" style="color:var(--text-secondary)">100% Allocated</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-xl col-md-4 col-sm-6 mb-3">
-      <div class="summary-stat-card">
-        <div class="icon icon-green"><i class="fa fa-dollar-sign"></i></div>
-        <div>
-          <div class="value">{{ (stats.totalPaid || 0) | currencyShort: project.currency }}</div>
-          <div class="label">Total Paid (TZS)</div>
-          <div class="sub" style="color:var(--text-secondary)">{{getBudgetPaidPct()}}% of Budget</div>
-        </div>
-      </div>
-    </div>
-    <div class="col-xl col-md-4 col-sm-6 mb-3">
-      <div class="summary-stat-card">
-        <div class="icon icon-orange"><i class="fa fa-chart-line"></i></div>
-        <div>
-          <div class="value" style="font-size:18px">{{project.progress}}%</div>
-          <div class="label">Project Progress</div>
-          <div style="margin-top:4px">
-            <div class="progress" style="height:4px;width:80px">
-              <div class="progress-bar bg-primary" [style.width]="project.progress + '%'"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-xl col-md-4 col-sm-6 mb-3">
-      <div class="summary-stat-card">
-        <div class="icon icon-teal"><i class="fa fa-calendar-alt"></i></div>
-        <div>
-          <div class="value">{{getDaysRemaining()}}</div>
-          <div class="label">Days Remaining</div>
-          <div class="sub" style="color:var(--text-secondary)">66% of Time Elapsed</div>
-        </div>
-      </div>
+<!-- ═══ 1. KPIs ═══ -->
+<div class="ov-kpis">
+  <!-- Maendeleo + ratiba -->
+  <div class="ov-kpi ov-progress">
+    <svg viewBox="0 0 100 100" class="ov-ring">
+      <circle cx="50" cy="50" r="42" class="bg" />
+      <circle cx="50" cy="50" r="42" class="fg" [attr.stroke-dasharray]="ring(d.project.progress)" [style.stroke]="sched?.color || '#4f46e5'" />
+      @if (d.schedule) {
+        <circle cx="50" cy="50" r="34" class="bg thin" />
+        <circle cx="50" cy="50" r="34" class="time" [attr.stroke-dasharray]="(bar(d.schedule.timePct) / 100 * 2 * 3.1416 * 34) + ' 999'" />
+      }
+      <text x="50" y="49" class="pct">{{ d.project.progress | number:'1.0-0' }}%</text>
+      <text x="50" y="63" class="lbl">done</text>
+    </svg>
+    <div class="ov-kpi-body">
+      <div class="ov-kpi-label">Progress & schedule</div>
+      @if (sched) {
+        <div class="ov-sched" [style.color]="sched.color"><i class="fa {{ sched.icon }} me-1"></i>{{ sched.label }}</div>
+        <div class="ov-kpi-sub">{{ d.schedule.timePct | number:'1.0-0' }}% of time used ·
+          <b>{{ d.schedule.daysLeft >= 0 ? d.schedule.daysLeft + ' days left' : (-d.schedule.daysLeft) + ' days late' }}</b></div>
+      } @else {
+        <div class="ov-kpi-sub">Set start & end dates to track the schedule</div>
+      }
     </div>
   </div>
 
-  <div class="row">
-    <!-- LEFT COLUMN -->
-    <div class="col-lg-8">
-
-      <!-- RECENT ACTIVITIES -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <div class="section-header mb-0">
-            <h5>Recent Activities</h5>
-            <a [routerLink]="['../activities']">View all</a>
-          </div>
-        </div>
-        <div class="card-body p-0">
-          <table class="table mb-0">
-            <thead>
-              <tr>
-                <th>Activity</th>
-                <th>Status</th>
-                <th>Progress</th>
-                <th>Due Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let a of recentActivities">
-                <td>
-                  <div style="font-weight:500;font-size:13px">{{a.name}}</div>
-                  <div style="font-size:11px;color:var(--text-muted)">{{a.type}}</div>
-                </td>
-                <td><span class="status-badge" [ngClass]="getStatusClass(a.status)">{{a.status}}</span></td>
-                <td style="min-width:120px">
-                  <div class="d-flex align-items-center" style="gap:8px">
-                    <div class="progress" style="flex:1;height:6px">
-                      <div class="progress-bar" [style.width]="a.progress + '%'" [style.background]="getProgressColor(a.progress)"></div>
-                    </div>
-                    <span style="font-size:12px;font-weight:600;min-width:30px">{{a.progress}}%</span>
-                  </div>
-                </td>
-                <td style="font-size:12px;color:var(--text-secondary)">{{a.dueDate}}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- BUDGET VS ACTUAL -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <div class="section-header mb-0">
-            <h5>Budget vs Actual</h5>
-            <a [routerLink]="['../finance']">View report</a>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="row align-items-center">
-            <div class="col-md-5 text-center">
-              <!-- Donut via SVG -->
-              <div class="donut-container" style="width:160px;height:160px;display:inline-block;position:relative">
-                <svg width="160" height="160" viewBox="0 0 160 160">
-                  <circle cx="80" cy="80" r="60" fill="none" stroke="#e2e8f0" stroke-width="24"/>
-                  <!-- Balance 53.19% -->
-                  <circle cx="80" cy="80" r="60" fill="none" stroke="#f59e0b" stroke-width="24"
-                    stroke-dasharray="377" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 80 80)"/>
-                  <!-- Committed 26.76% -->
-                  <circle cx="80" cy="80" r="60" fill="none" stroke="#1a56db" stroke-width="24"
-                    stroke-dasharray="377" stroke-dashoffset="200" stroke-linecap="round" transform="rotate(-90 80 80)"/>
-                  <!-- Paid 46.81% -->
-                  <circle cx="80" cy="80" r="60" fill="none" stroke="#10b981" stroke-width="24"
-                    stroke-dasharray="177" stroke-dashoffset="200" stroke-linecap="round" transform="rotate(-90 80 80)"/>
-                </svg>
-                <div class="donut-center">
-                  <div class="value">{{getTotalBudget() | currencyShort: project.currency}}</div>
-                  <div class="label">Total Budget</div>
-                </div>
-              </div>
-            </div>
-            <div class="col-md-7">
-              <div class="legend-item mb-3">
-                <div class="d-flex align-items-center" style="gap:8px;margin-bottom:4px">
-                  <span style="width:12px;height:12px;background:#10b981;border-radius:3px;display:inline-block;flex-shrink:0"></span>
-                  <span style="font-size:13px;font-weight:500">Paid</span>
-                  <span class="ml-auto" style="font-size:13px;font-weight:600">210.65M (46.81%)</span>
-                </div>
-                <div class="progress" style="height:4px">
-                  <div class="progress-bar bg-success" style="width:46.81%"></div>
-                </div>
-              </div>
-              <div class="legend-item mb-3">
-                <div class="d-flex align-items-center" style="gap:8px;margin-bottom:4px">
-                  <span style="width:12px;height:12px;background:#1a56db;border-radius:3px;display:inline-block;flex-shrink:0"></span>
-                  <span style="font-size:13px;font-weight:500">Committed</span>
-                  <span class="ml-auto" style="font-size:13px;font-weight:600">120.40M (26.76%)</span>
-                </div>
-                <div class="progress" style="height:4px">
-                  <div class="progress-bar bg-primary" style="width:26.76%"></div>
-                </div>
-              </div>
-              <div class="legend-item">
-                <div class="d-flex align-items-center" style="gap:8px;margin-bottom:4px">
-                  <span style="width:12px;height:12px;background:#f59e0b;border-radius:3px;display:inline-block;flex-shrink:0"></span>
-                  <span style="font-size:13px;font-weight:500">Balance</span>
-                  <span class="ml-auto" style="font-size:13px;font-weight:600">118.95M (26.43%)</span>
-                </div>
-                <div class="progress" style="height:4px">
-                  <div class="progress-bar bg-warning" style="width:26.43%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- LATEST PAYMENTS -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <div class="section-header mb-0">
-            <h5>Latest Payments</h5>
-            <a [routerLink]="['../finance']">View all</a>
-          </div>
-        </div>
-        <div class="card-body p-0">
-          <table class="table mb-0">
-            <thead>
-              <tr>
-                <th>Invoice No.</th>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Amount</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let p of recentPayments">
-                <td style="font-weight:500;font-size:13px">{{p.invoiceNo}}</td>
-                <td style="font-size:12px">{{p.date}}</td>
-                <td style="font-size:13px">{{p.description}}</td>
-                <td style="font-weight:600;font-size:13px">{{formatCurrency(p.amount)}}</td>
-                <td>
-                  <span class="status-badge status-completed">
-                    <i class="fa fa-check" style="font-size:9px;margin-right:3px"></i>Paid
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+  <!-- Bajeti -->
+  @if (d.finance) {
+    <div class="ov-kpi clickable" (click)="go('finance?tab=budget')">
+      <div class="ov-kpi-icon" style="--c:#16a34a"><i class="fa fa-sack-dollar"></i></div>
+      <div class="ov-kpi-body">
+        <div class="ov-kpi-label">Budget used</div>
+        <div class="ov-kpi-value" [style.color]="budgetColor(d.finance.usedPct)">{{ pctLabel(d.finance.usedPct) }}</div>
+        <div class="ov-meter"><span [style.width.%]="bar(d.finance.spentPct)" [style.background]="budgetColor(d.finance.usedPct)"></span><span class="committed" [style.width.%]="bar(d.finance.usedPct) - bar(d.finance.spentPct)"></span></div>
+        <div class="ov-kpi-sub">Paid <b>{{ money(d.finance.spent) }}</b> · Committed {{ money(d.finance.committed) }} · of {{ money(d.finance.budget) }}</div>
       </div>
     </div>
+  }
 
-    <!-- RIGHT COLUMN -->
-    <div class="col-lg-4">
-
-      <!-- UPCOMING DEADLINES -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <div class="section-header mb-0">
-            <h5>Upcoming Deadlines</h5>
-            <a href="#">View all</a>
-          </div>
-        </div>
-        <div class="card-body">
-          <div *ngFor="let d of getUpcomingDeadlines(); let last = last">
-            <div class="d-flex align-items-center" style="gap:12px;margin-bottom:12px" [ngClass]="{'pb-3 border-bottom': !last}">
-              <div class="deadline-date" [ngClass]="'bg-' + d.type">
-                <div class="day">{{d.day}}</div>
-                <div class="month">{{d.month}}</div>
-              </div>
-              <div class="flex-grow-1">
-                <div style="font-size:13px;font-weight:600">{{d.title}}</div>
-                <div style="font-size:11px;color:var(--text-muted)">{{d.sub}}</div>
-              </div>
-              <span class="days-left" [ngClass]="'text-' + d.type">{{d.days}} days left</span>
-            </div>
-          </div>
-        </div>
+  <!-- Malipo ya mteja (IPC) -->
+  @if (d.ipc) {
+    <div class="ov-kpi clickable" (click)="go('finance?tab=ipc')">
+      <div class="ov-kpi-icon" style="--c:#7c3aed"><i class="fa fa-file-invoice-dollar"></i></div>
+      <div class="ov-kpi-body">
+        <div class="ov-kpi-label">Client payments (IPC)</div>
+        <div class="ov-kpi-value">{{ money(d.ipc.received) }} <small>/ {{ money(d.ipc.certified) }}</small></div>
+        <div class="ov-meter"><span [style.width.%]="bar(d.ipc.receivedPct)" style="background:#7c3aed"></span></div>
+        <div class="ov-kpi-sub">{{ pctLabel(d.ipc.receivedPct) }} received · <b [class.text-danger]="d.ipc.outstanding > 0">{{ money(d.ipc.outstanding) }} owed</b> · {{ d.ipc.count }} IPCs</div>
       </div>
-
-      <!-- LATEST DOCUMENTS -->
-      <div class="card mb-4">
-        <div class="card-header">
-          <div class="section-header mb-0">
-            <h5>Latest Documents</h5>
-            <a [routerLink]="['../documents']">View all</a>
-          </div>
-        </div>
-        <div class="card-body">
-          <div *ngFor="let doc of getLatestDocuments(); let last = last"
-               class="d-flex align-items-center" style="gap:10px;margin-bottom:12px" [ngClass]="{'pb-3 border-bottom': !last}">
-            <div class="doc-icon" [ngClass]="doc.icon === 'pdf' ? 'doc-pdf' : 'doc-dwg'">
-              <i class="fas" [ngClass]="doc.icon === 'pdf' ? 'fa-file-pdf' : 'fa-drafting-compass'"></i>
-            </div>
-            <div class="flex-grow-1" style="min-width:0">
-              <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{doc.name}}</div>
-              <div style="font-size:11px;color:var(--text-muted)">{{doc.category}} · {{doc.date}} · {{doc.size}}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- PROJECT INFO -->
-      <div class="card">
-        <div class="card-header"><h5 class="mb-0">Project Information</h5></div>
-        <div class="card-body">
-          <div class="info-row">
-            <span class="info-label"><i class="fa fa-map-marker-alt mr-2 text-primary"></i>Location</span>
-            <span class="info-value">{{project.location || 'Zanzibar, Tanzania'}}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label"><i class="fa fa-user mr-2 text-primary"></i>Manager</span>
-            <span class="info-value">{{getManagerName()}}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label"><i class="fa fa-building mr-2 text-primary"></i>Client</span>
-            <span class="info-value">{{getClientName()}}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label"><i class="fa fa-calendar mr-2 text-primary"></i>Duration</span>
-            <span class="info-value">{{ project.startDate | date:'dd MMM yyyy' }} - {{ project.endDate | date:'dd MMM yyyy' }}</span>
-          </div>
-          <div class="info-row" style="border:none">
-            <span class="info-label"><i class="fa fa-clock mr-2 text-primary"></i>Status</span>
-            <span class="status-badge status-active">Active</span>
-          </div>
-        </div>
-      </div>
-
     </div>
+  }
+
+  <!-- Kazi -->
+  @if (d.activities) {
+    <div class="ov-kpi clickable" (click)="go('activities')">
+      <div class="ov-kpi-icon" style="--c:#0ea5e9"><i class="fa fa-list-check"></i></div>
+      <div class="ov-kpi-body">
+        <div class="ov-kpi-label">Activities</div>
+        <div class="ov-kpi-value">{{ d.activities.completed }} <small>/ {{ d.activities.total }} done</small></div>
+        <div class="ov-stack">
+          <span class="s-done" [style.flex]="d.activities.completed"></span>
+          <span class="s-prog" [style.flex]="d.activities.inProgress"></span>
+          <span class="s-pend" [style.flex]="d.activities.pending"></span>
+          <span class="s-late" [style.flex]="d.activities.overdue"></span>
+        </div>
+        <div class="ov-kpi-sub">{{ d.activities.inProgress }} in progress · {{ d.activities.pending }} pending ·
+          <b [class.text-danger]="d.activities.overdue">{{ d.activities.overdue }} overdue</b></div>
+      </div>
+    </div>
+  }
+</div>
+
+<div class="ov-grid">
+  <!-- ═══ KUSHOTO ═══ -->
+  <div class="ov-col">
+    <!-- Yanayohitaji kushughulikiwa -->
+    <section class="ov-card">
+      <div class="ov-card-head">
+        <h6><i class="fa fa-bell"></i>Needs attention</h6>
+        @if (d.attention.length) { <span class="ov-badge danger">{{ d.attention.length }}</span> }
+      </div>
+      @if (d.attention.length) {
+        <div class="ov-attn">
+          @for (a of d.attention; track a.text) {
+            <div class="ov-attn-row {{ a.level }}" [class.clickable]="a.link" (click)="go(a.link)">
+              <span class="ov-attn-icon"><i class="fa {{ a.icon }}"></i></span>
+              <span class="flex-grow-1">{{ a.text }}</span>
+              @if (a.link) { <i class="fa fa-chevron-right ov-attn-go"></i> }
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="ov-allgood"><i class="fa fa-circle-check"></i><div><b>All good</b><span>Nothing needs your attention on this project right now.</span></div></div>
+      }
+    </section>
+
+    <!-- Ratiba: muda vs maendeleo -->
+    @if (d.schedule) {
+      <section class="ov-card">
+        <div class="ov-card-head"><h6><i class="fa fa-timeline"></i>Timeline</h6>
+          <span class="ov-muted">{{ d.project.startDate | date:'d MMM y' }} → {{ d.project.endDate | date:'d MMM y' }} · {{ d.schedule.totalDays }} days</span></div>
+        <div class="ov-tl">
+          <div class="ov-tl-row"><span>Time used</span><div class="ov-tl-bar"><div class="time" [style.width.%]="bar(d.schedule.timePct)"></div></div><b>{{ d.schedule.timePct | number:'1.0-0' }}%</b></div>
+          <div class="ov-tl-row"><span>Work done</span><div class="ov-tl-bar"><div class="work" [style.width.%]="bar(d.project.progress)" [style.background]="sched?.color"></div><i class="ov-tl-today" [style.left.%]="bar(d.schedule.timePct)" title="Today"></i></div><b>{{ d.project.progress | number:'1.0-0' }}%</b></div>
+        </div>
+        <div class="ov-tl-note" [style.color]="sched?.color">
+          <i class="fa {{ sched?.icon }} me-1"></i>
+          @if (d.schedule.gap >= 0) { Work is {{ d.schedule.gap | number:'1.0-0' }} points ahead of the time used. }
+          @else { Work is {{ -d.schedule.gap | number:'1.0-0' }} points behind the time used. }
+        </div>
+      </section>
+    }
+
+    <!-- Fedha: budget lines + matumizi ya kila mwezi -->
+    @if (d.finance) {
+      <section class="ov-card">
+        <div class="ov-card-head"><h6><i class="fa fa-chart-column"></i>Money</h6>
+          <a class="ov-link" (click)="go('finance?tab=ledger')">Payments &amp; expenses <i class="fa fa-arrow-right"></i></a></div>
+        <div class="ov-money">
+          <div class="ov-money-tiles">
+            <div><span>Budget</span><b>{{ money(d.finance.budget) }}</b></div>
+            <div><span>Paid</span><b class="text-success">{{ money(d.finance.spent) }}</b></div>
+            <div><span>Committed</span><b class="text-warning">{{ money(d.finance.committed) }}</b></div>
+            <div><span>Balance</span><b [class.text-danger]="d.finance.balance < 0">{{ money(d.finance.balance) }}</b></div>
+            @if (d.invoices) { <div><span>Owed to suppliers</span><b [class.text-danger]="d.invoices.overdue">{{ money(d.invoices.owed) }}</b><small>{{ d.invoices.unpaid }} invoices · {{ d.invoices.overdue }} overdue</small></div> }
+            @if (d.ipc?.retention) { <div><span>Retention held</span><b>{{ money(d.ipc.retention) }}</b></div> }
+          </div>
+
+          <div class="ov-sub-title">Spending — last 6 months <span>{{ money(monthlyTotal) }} {{ cur }}</span></div>
+          <div class="ov-months">
+            @for (m of d.monthly; track m.key) {
+              <div class="ov-month" [title]="full(m.amount) + ' ' + cur">
+                <span class="ov-month-val">{{ m.amount ? money(m.amount) : '' }}</span>
+                <div class="ov-month-bar"><div [style.height.%]="(m.amount / maxMonthly) * 100"></div></div>
+                <span class="ov-month-lbl">{{ m.label }}</span>
+              </div>
+            }
+          </div>
+
+          @if (d.finance.lines.length) {
+            <div class="ov-sub-title">Budget lines <span>most used first</span></div>
+            <div class="ov-lines">
+              @for (l of d.finance.lines; track l.category) {
+                <div class="ov-line">
+                  <div class="ov-line-top"><span>{{ l.category }}</span><b [style.color]="budgetColor(l.pct)">{{ pctLabel(l.pct) }}</b></div>
+                  <div class="ov-meter thin"><span [style.width.%]="bar(l.pct)" [style.background]="budgetColor(l.pct)"></span></div>
+                  <div class="ov-line-sub">{{ money(l.spent + l.committed) }} of {{ money(l.budget) }}</div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- Malipo ya hivi karibuni -->
+      @if (d.recent?.length) {
+        <section class="ov-card">
+          <div class="ov-card-head"><h6><i class="fa fa-clock-rotate-left"></i>Latest payments</h6>
+            <a class="ov-link" (click)="go('finance?tab=ledger')">All <i class="fa fa-arrow-right"></i></a></div>
+          <div class="ov-list">
+            @for (r of d.recent; track $index) {
+              <div class="ov-li">
+                <span class="ov-li-icon" [style.color]="recentMeta[r.type].color" [style.background]="recentMeta[r.type].color + '1a'"><i class="fa {{ recentMeta[r.type].icon }}"></i></span>
+                <div class="ov-li-main"><b>{{ r.title }}</b><small>{{ recentMeta[r.type].label }}@if (r.payee) { · {{ r.payee }} } · {{ r.date | date:'d MMM' }}</small></div>
+                <b class="ov-li-amt">{{ money(r.amount) }}</b>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    }
+
+    <!-- Kazi zilizochelewa -->
+    @if (d.activities?.overdueList?.length) {
+      <section class="ov-card">
+        <div class="ov-card-head"><h6><i class="fa fa-hourglass-end text-danger"></i>Overdue activities</h6>
+          <a class="ov-link" (click)="go('activities')">All activities <i class="fa fa-arrow-right"></i></a></div>
+        <div class="ov-list">
+          @for (a of d.activities.overdueList; track a.id) {
+            <div class="ov-li">
+              <span class="ov-li-icon" style="color:#dc2626;background:#fee2e2"><i class="fa fa-list-check"></i></span>
+              <div class="ov-li-main"><b>{{ a.name }}</b><small>Due {{ a.dueDate | date:'d MMM y' }} · {{ daysTo(a.dueDate) }}@if (a.assignedTo) { · {{ a.assignedTo }} }</small></div>
+              <div class="ov-mini-prog"><div [style.width.%]="a.progress"></div><span>{{ a.progress | number:'1.0-0' }}%</span></div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+  </div>
+
+  <!-- ═══ KULIA ═══ -->
+  <div class="ov-col">
+    <!-- Inasubiri uamuzi wangu -->
+    @if (d.approvals?.length) {
+      <section class="ov-card ov-approvals">
+        <div class="ov-card-head"><h6><i class="fa fa-stamp"></i>Waiting for your approval</h6></div>
+        @for (a of d.approvals; track a.label) {
+          <div class="ov-appr" (click)="go(a.link)">
+            <i class="fa {{ a.icon }}"></i><span>{{ a.label }}</span><b>{{ a.count }}</b><i class="fa fa-chevron-right ov-attn-go"></i>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- Yanayokuja -->
+    <section class="ov-card">
+      <div class="ov-card-head"><h6><i class="fa fa-calendar-days"></i>Coming up</h6>
+        <a class="ov-link" routerLink="/events" [queryParams]="{ projectId: projectId }">Calendar <i class="fa fa-arrow-right"></i></a></div>
+      @if (upcoming.length) {
+        <div class="ov-list">
+          @for (u of upcoming; track u.kind + u.id) {
+            <div class="ov-li clickable" (click)="u.kind === 'event' ? openEvent(u.id) : go('activities')">
+              <span class="ov-date" [style.background]="u.soft" [style.color]="u.color"><b>{{ u.date | date:'d' }}</b><small>{{ u.date | date:'MMM' }}</small></span>
+              <div class="ov-li-main"><b><i class="fa {{ u.icon }} me-1" [style.color]="u.color"></i>{{ u.title }}</b>
+                <small>{{ daysTo(u.date) }}@if (!u.allDay) { · {{ u.date | date:'HH:mm' }} }@if (u.sub) { · {{ u.sub }} }</small></div>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="ov-empty">Nothing scheduled in the next two weeks.</div>
+      }
+      @if (d.events?.overdue) { <div class="ov-foot-warn"><i class="fa fa-calendar-xmark me-1"></i>{{ d.events.overdue }} event task(s) past due</div> }
+    </section>
+
+    <!-- Watu muhimu -->
+    <section class="ov-card">
+      <div class="ov-card-head"><h6><i class="fa fa-users"></i>People</h6>
+        <span class="ov-muted">{{ d.team.count }} in team</span></div>
+      <div class="ov-people">
+        @if (d.project.projectManager) {
+          <div class="ov-person"><span class="ov-av" style="background:#4f46e5">{{ initials(d.project.projectManager.firstName + ' ' + d.project.projectManager.lastName) }}</span>
+            <div><b>{{ d.project.projectManager.firstName }} {{ d.project.projectManager.lastName }}</b><small>Project manager</small></div></div>
+        }
+        @if (d.project.client) {
+          <div class="ov-person"><span class="ov-av" style="background:#0d9488"><i class="fa fa-building"></i></span>
+            <div><b>{{ d.project.client.name }}</b><small>Client@if (d.project.client.contactPerson) { · {{ d.project.client.contactPerson }} }@if (d.project.client.phone) { · {{ d.project.client.phone }} }</small></div></div>
+        }
+        @for (s of d.team.storekeepers; track s.id) {
+          <div class="ov-person"><span class="ov-av" style="background:#ea580c">{{ initials(s.name) }}</span><div><b>{{ s.name }}</b><small>Storekeeper</small></div></div>
+        }
+        @if (d.team.members.length) {
+          <div class="ov-faces">
+            @for (m of d.team.members; track m.id) { <span class="ov-face" [title]="m.name + (m.role ? ' — ' + m.role : '')">{{ initials(m.name) }}</span> }
+            @if (d.team.count > d.team.members.length) { <span class="ov-face more">+{{ d.team.count - d.team.members.length }}</span> }
+          </div>
+        }
+      </div>
+    </section>
+
+    <!-- Procurement & site fund -->
+    @if (d.procurement || d.siteFund) {
+      <section class="ov-card">
+        <div class="ov-card-head"><h6><i class="fa fa-boxes-stacked"></i>Materials &amp; site cash</h6></div>
+        <div class="ov-tiles2">
+          @if (d.procurement) {
+            <div class="clickable" (click)="go('lpo')"><span>Open LPOs</span><b>{{ d.procurement.openLpos }}</b><small>{{ money(d.procurement.openLpoValue) }} · {{ d.procurement.awaitingDelivery }} awaiting delivery</small></div>
+            <div class="clickable" (click)="go('procurement')"><span>Requisitions pending</span><b>{{ d.procurement.requisitionsPending }}</b><small>of {{ d.procurement.requisitions }}</small></div>
+          }
+          @if (d.siteFund) {
+            <div class="clickable" (click)="go('finance?tab=sitefund')"><span>Site fund balance</span><b [class.text-danger]="d.siteFund.balance < 0">{{ money(d.siteFund.balance) }}</b><small>received {{ money(d.siteFund.received) }} · spent {{ money(d.siteFund.spent) }}</small></div>
+            <div class="clickable" (click)="go('finance?tab=sitefund')"><span>Spending requests</span><b>{{ d.siteFund.pendingRequests }}</b><small>{{ money(d.siteFund.pendingAmount) }} awaiting approval</small></div>
+          }
+        </div>
+        @if (d.siteFund?.unauthorized) { <div class="ov-foot-warn"><i class="fa fa-triangle-exclamation me-1"></i>{{ money(d.siteFund.unauthorized) }} spent without approval</div> }
+      </section>
+    }
+
+    <!-- Usalama -->
+    @if (d.safety) {
+      <section class="ov-card clickable" (click)="go('safety')">
+        <div class="ov-card-head"><h6><i class="fa fa-helmet-safety"></i>Safety</h6></div>
+        <div class="ov-safety" [class.bad]="d.safety.openIncidents">
+          <i class="fa" [ngClass]="d.safety.openIncidents ? 'fa-triangle-exclamation' : 'fa-shield-heart'"></i>
+          <div>
+            <b>{{ d.safety.openIncidents ? d.safety.openIncidents + ' open incident(s)' : 'No open incidents' }}</b>
+            <small>{{ d.safety.last30 }} record(s) in the last 30 days ·
+              {{ d.safety.lastIncident ? 'last incident ' + (d.safety.lastIncident | date:'d MMM y') : 'no incidents recorded' }}</small>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- Nyaraka -->
+    @if (d.documents) {
+      <section class="ov-card">
+        <div class="ov-card-head"><h6><i class="fa fa-folder-open"></i>Documents</h6>
+          <a class="ov-link" (click)="go('documents')">{{ d.documents.count }} files <i class="fa fa-arrow-right"></i></a></div>
+        @if (d.documents.latest.length) {
+          <div class="ov-list">
+            @for (doc of d.documents.latest; track doc.id) {
+              <div class="ov-li clickable" (click)="go('documents')">
+                <span class="ov-li-icon" style="color:#2563eb;background:#dbeafe"><i class="fa" [ngClass]="(doc.mimeType || '').includes('pdf') ? 'fa-file-pdf' : 'fa-file-lines'"></i></span>
+                <div class="ov-li-main"><b>{{ doc.title }}</b><small>{{ doc.type || 'Document' }} · {{ doc.createdAt | date:'d MMM y' }}</small></div>
+              </div>
+            }
+          </div>
+        } @else { <div class="ov-empty">No documents yet.</div> }
+      </section>
+    }
+
+    <!-- Maelezo ya mradi -->
+    <section class="ov-card">
+      <div class="ov-card-head"><h6><i class="fa fa-circle-info"></i>Project facts</h6></div>
+      <dl class="ov-facts">
+        <dt>Code</dt><dd>{{ d.project.projectCode }}</dd>
+        @if (d.project.location) { <dt>Location</dt><dd>{{ d.project.location }}</dd> }
+        <dt>Start</dt><dd>{{ d.project.startDate | date:'d MMM y' }}</dd>
+        <dt>End</dt><dd>{{ d.project.endDate | date:'d MMM y' }}</dd>
+        @if (d.project.contractValue) { <dt>Contract value</dt><dd>{{ full(d.project.contractValue) }} {{ cur }}</dd> }
+        @if (d.project.contractDuration) { <dt>Duration</dt><dd>{{ d.project.contractDuration }}</dd> }
+        <dt>Status</dt><dd class="text-capitalize">{{ (d.project.status || '').replace('_', ' ') }}</dd>
+      </dl>
+    </section>
   </div>
 </div>
+}

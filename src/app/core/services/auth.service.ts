@@ -188,7 +188,7 @@ export class AuthService {
   private finishLogout(): void {
     this.clearSession();
     this._isLoading.set(false);
-    this.router.navigate(['/auth/login']);
+    this.router.navigate(['/login']);
   }
 
   refreshToken(): Observable<any> {
@@ -230,12 +230,30 @@ export class AuthService {
     localStorage.setItem('user', JSON.stringify(updated));
   }
 
+  // ── Project scope: ukiwa ndani ya project, ruhusa ni za project hiyo
+  //    (role ya project + grant/deny binafsi za project). Nje ya project → za jumla.
+  private _scope = signal<{ projectId: string; perms: Set<string> } | null>(null);
+
+  setProjectScope(projectId: string, permissions: string[]): void {
+    this._scope.set({ projectId, perms: new Set(permissions || []) });
+  }
+
+  clearProjectScope(projectId?: string): void {
+    const s = this._scope();
+    if (s && (!projectId || s.projectId === projectId)) this._scope.set(null);
+  }
+
+  projectScopeId(): string | null {
+    return this._scope()?.projectId || null;
+  }
+
   hasPermission(permission: string): boolean {
-    return this._permissions().includes(permission);
+    const s = this._scope();
+    return s ? s.perms.has(permission) : this._permissions().includes(permission);
   }
 
   hasAnyPermission(...permissions: string[]): boolean {
-    return permissions.some((p) => this._permissions().includes(p));
+    return permissions.some((p) => this.hasPermission(p));
   }
 
   getAccessToken(): string | null {
@@ -256,6 +274,7 @@ export class AuthService {
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('user');
     localStorage.removeItem('permissions');
+    this._scope.set(null);
     this._currentUser.set(null);
     this._permissions.set([]);
   }

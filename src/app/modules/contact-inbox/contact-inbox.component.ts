@@ -1,4 +1,5 @@
 import { Component, OnInit, signal } from '@angular/core';
+import { DocumentViewerService } from '../../core/services/document-viewer.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -107,7 +108,7 @@ import Swal from 'sweetalert2';
                     <td class="text-center">
                       <div class="d-flex justify-content-center gap-1">
                         <button class="btn btn-xs btn-outline-secondary" (click)="viewApplication(a)"><i class="bi bi-eye"></i> View</button>
-                        <a *ngIf="a.resumeFilename" class="btn btn-xs btn-outline-primary" [href]="resumeUrl(a)" target="_blank">
+                        <a *ngIf="a.resumeFilename" class="btn btn-xs btn-outline-primary" href="javascript:void(0)" (click)="openResume(a)">
                           <i class="bi bi-file-earmark-pdf"></i> CV
                         </a>
                         <button class="btn btn-xs btn-outline-danger" (click)="deleteApplication(a)"><i class="bi bi-trash"></i></button>
@@ -164,8 +165,8 @@ import Swal from 'sweetalert2';
             <p class="mb-1"><strong>Position:</strong> {{ viewingApplication.position || '—' }}</p>
             <p class="mb-1" *ngIf="viewingApplication.coverMessage"><strong>Message:</strong></p>
             <p style="white-space:pre-wrap" *ngIf="viewingApplication.coverMessage">{{ viewingApplication.coverMessage }}</p>
-            <a *ngIf="viewingApplication.resumeFilename" class="btn btn-sm btn-primary mt-2" [href]="resumeUrl(viewingApplication)" target="_blank">
-              <i class="bi bi-file-earmark-pdf me-1"></i> Download CV
+            <a *ngIf="viewingApplication.resumeFilename" class="btn btn-sm btn-primary mt-2" href="javascript:void(0)" (click)="openResume(viewingApplication)">
+              <i class="bi bi-file-earmark-pdf me-1"></i> View CV
             </a>
           </div>
           <div class="modal-footer">
@@ -189,7 +190,23 @@ export class ContactInboxComponent implements OnInit {
 
   private apiUrl = `${environment.apiUrl}/inquiries`;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private viewer: DocumentViewerService) {}
+
+  /** CV kwenye viewer (modal) — si tab mpya */
+  openResume(a: any): void {
+    this.viewer.open(
+      {
+        name: a.resumeFilename || 'CV.pdf',
+        url: `${this.apiUrl}/careers/${a.id}/resume`,
+        meta: [
+          { label: 'Applicant', value: a.fullName || a.name || '' },
+          { label: 'Position', value: a.position || a.jobTitle || '' },
+        ],
+      },
+      0,
+      a.fullName || a.name || 'Job application',
+    );
+  }
 
   ngOnInit(): void {
     this.load();

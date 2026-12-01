@@ -1,5 +1,8 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { UserService, RoleService } from '../../core/services/domain.services';
 import { AuthService } from '../../core/services/auth.service';
@@ -9,7 +12,7 @@ import Swal from 'sweetalert2';
 @Component({
   selector: 'app-users-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
   template: `
     <div class="page-header">
       <div><h1 class="page-title">User Management</h1><p class="page-subtitle">Manage users, roles and permissions</p></div>
@@ -79,6 +82,9 @@ import Swal from 'sweetalert2';
                           <i class="bi bi-shield-check"></i>
                         </button>
                       }
+                      <a class="action-btn" title="Access & permissions (projects, allow / deny)" [routerLink]="['/users', u.id, 'access']">
+                        <i class="bi bi-sliders"></i>
+                      </a>
                       @if (auth.hasPermission('user:update')) {
                         <button class="action-btn" title="Edit" (click)="editUser(u)">
                           <i class="bi bi-pencil"></i>
@@ -97,6 +103,11 @@ import Swal from 'sweetalert2';
                       @if (!u.isActive && auth.hasPermission('user:activate')) {
                         <button class="action-btn success" title="Activate" (click)="activate(u)">
                           <i class="bi bi-person-check"></i>
+                        </button>
+                      }
+                      @if (isSuperAdmin() && u.id !== auth.currentUser()?.id) {
+                        <button class="action-btn danger" title="Delete permanently" (click)="deletePermanently(u)">
+                          <i class="bi bi-trash3"></i>
                         </button>
                       }
                     </div>
@@ -136,7 +147,7 @@ import Swal from 'sweetalert2';
               </div>
               <div class="mb-3">
                 <label class="form-label">Email *</label>
-                <input type="email" class="form-control" formControlName="email" [attr.readonly]="editingUser() ? true : null">
+                <input type="email" class="form-control" formControlName="email">
                 @if (userForm.controls.email.touched && userForm.controls.email.invalid) {
                   <small class="text-danger">Enter a valid email address.</small>
                 }
@@ -231,11 +242,15 @@ import Swal from 'sweetalert2';
                    [class.picked]="selectedRoles.has(r.id)">
               <span class="d-flex align-items-center" style="gap:10px; min-width:0;">
                 <input type="checkbox" [checked]="selectedRoles.has(r.id)" (change)="toggleRole(r.id)"
+                       [disabled]="isProtectedRole(r) && !isSystemAdmin()"
+                       [title]="isProtectedRole(r) && !isSystemAdmin() ? 'Only the System Admin can give or remove this role' : ''"
                        style="width:16px; height:16px; cursor:pointer; flex-shrink:0;">
                 <span class="role-badge m-0" [style.background]="(r.color || '#6b7280') + '22'"
                       [style.color]="r.color || '#374151'" style="padding:3px 10px; border-radius:12px; font-size:12px;">{{ r.name }}</span>
               </span>
-              <span class="text-muted text-truncate ml-2" style="font-size:11px;">{{ r.description }}</span>
+              <span class="text-muted text-truncate ml-2" style="font-size:11px;">
+                @if (isProtectedRole(r) && !isSystemAdmin()) { <i class="bi bi-lock-fill me-1"></i>System Admin only } @else { {{ r.description }} }
+              </span>
             </label>
           }
         </div>
@@ -295,8 +310,82 @@ export class UsersListComponent implements OnInit {
     private userSvc: UserService,
     private roleSvc: RoleService,
     public auth: AuthService,
-    private fb: FormBuilder
+    private fb: FormBuilder,
+    private http: HttpClient,
   ) {}
+
+  /** permanent delete is for Super Admins only (the server checks it too) */
+  isSuperAdmin(): boolean {
+    const roles: any[] = (this.auth.currentUser() as any)?.roles || [];
+    return roles.some((r) => r?.slug === 'super_admin' || r?.slug === 'system_admin');
+  }
+
+  /** only the System Admin gives / removes the Super Admin and System Admin roles */
+  isSystemAdmin(): boolean {
+    const roles: any[] = (this.auth.currentUser() as any)?.roles || [];
+    return roles.some((r) => r?.slug === 'system_admin');
+  }
+
+  /** company-wide roles only — roles on a single project are managed in that project */
+  globalRoles(u: any): any[] {
+    return (u?.roles || []).filter((r: any) => !(r.UserRole?.projectId || r.user_roles?.projectId));
+  }
+
+  isProtectedRole(r: any): boolean {
+    return r?.slug === 'super_admin' || r?.slug === 'system_admin';
+  }
+
+  deletePermanently(u: User): void {
+    const api = `${environment.apiUrl}/users/${u.id}`;
+    this.http.get<any>(`${api}/delete-check`).subscribe({
+      next: (r) => {
+        const { blocked, history } = r?.data || {};
+        if (blocked) { Swal.fire('Cannot delete', blocked, 'error'); return; }
+        const name = `${u.firstName} ${u.lastName}`;
+        const open = (others: any[]) => {
+          const esc = (t: string) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c]);
+          const hist = (history || []).length
+            ? `<div class="text-start small mb-2"><b>${esc(name)}</b> is named on company records that are kept:<ul class="mb-2">` +
+              history.map((h: any) => `<li>${h.count} ${esc(h.label)}</li>`).join('') +
+              `</ul><label class="fw-bold">Hand these records to:</label>
+               <select id="pdTransfer" class="form-select form-select-sm mt-1"><option value="">— choose a user —</option>` +
+              others.map((o) => `<option value="${o.id}">${esc(o.firstName)} ${esc(o.lastName)} (${esc(o.email)})</option>`).join('') +
+              `</select></div>`
+            : '<div class="small text-muted mb-2">This user has no records that need to be handed over.</div>';
+          Swal.fire({
+            icon: 'warning',
+            title: `Delete ${esc(name)} permanently?`,
+            html: hist + `<div class="text-start small">This cannot be undone. Their login, roles and notifications are removed; names on approvals and uploads are cleared.
+              <br>Type <b>${esc(u.email)}</b> to confirm:</div><input id="pdConfirm" class="form-control form-control-sm mt-1" autocomplete="off">`,
+            showCancelButton: true,
+            confirmButtonText: 'Delete permanently',
+            confirmButtonColor: '#dc3545',
+            focusConfirm: false,
+            preConfirm: () => {
+              const typed = (document.getElementById('pdConfirm') as HTMLInputElement)?.value.trim().toLowerCase();
+              if (typed !== String(u.email).toLowerCase()) { Swal.showValidationMessage('Type the email exactly to confirm'); return false; }
+              const transfer = (document.getElementById('pdTransfer') as HTMLSelectElement | null)?.value || null;
+              if ((history || []).length && !transfer) { Swal.showValidationMessage('Choose who receives the records'); return false; }
+              return { transferToUserId: transfer };
+            },
+          }).then((res) => {
+            if (!res.isConfirmed) return;
+            this.http.delete<any>(`${api}/permanent`, { body: res.value }).subscribe({
+              next: (d) => { this.load(); Swal.fire({ icon: 'success', title: 'Deleted', text: d?.message, timer: 1800, showConfirmButton: false }); },
+              error: (e) => Swal.fire('Not deleted', e?.error?.message || 'Failed', 'error'),
+            });
+          });
+        };
+        if ((history || []).length) {
+          this.userSvc.getAll({ limit: 100, isActive: true }).subscribe((all: any) =>
+            open((all?.data || []).filter((o: any) => o.id !== u.id)));
+        } else {
+          open([]);
+        }
+      },
+      error: (e) => Swal.fire('Error', e?.error?.message || 'Could not check this user', 'error'),
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -352,7 +441,7 @@ export class UsersListComponent implements OnInit {
     pw?.clearValidators();
     pw?.updateValueAndValidity();
     this.selectedRoles.clear();
-    (u.roles || []).forEach(r => this.selectedRoles.add(r.id));
+    this.globalRoles(u).forEach((r: any) => this.selectedRoles.add(r.id));
     this.showCreateForm.set(true);
   }
 
@@ -371,20 +460,34 @@ export class UsersListComponent implements OnInit {
     if (typeof data.email === 'string') data.email = data.email.trim().toLowerCase();
     if (this.selectedRoles.size) data.roleIds = [...this.selectedRoles];
 
-    const obs = this.editingUser()
-      ? this.userSvc.update(this.editingUser()!.id, data)
-      : this.userSvc.create(data);
+    const editing = this.editingUser();
+    const done = () => { this.saving.set(false); this.showCreateForm.set(false); this.editingUser.set(null); this.load(); };
+    const fail = (err: any) => { this.saving.set(false); this.formError.set(err?.error?.message || 'Failed to save user'); };
 
-    obs.subscribe({
-      next: () => { this.saving.set(false); this.showCreateForm.set(false); this.editingUser.set(null); this.load(); },
-      error: err => { this.saving.set(false); this.formError.set(err.error?.message || 'Failed to save user'); }
+    if (!editing) {
+      this.userSvc.create(data).subscribe({ next: done, error: fail });
+      return;
+    }
+    // editing: the details, then the roles if they changed (the profile
+    // update ignores roles — before, a changed role was silently not saved)
+    const before = this.globalRoles(editing).map((r: any) => r.id).sort().join(',');
+    const after = [...this.selectedRoles].sort().join(',');
+    this.userSvc.update(editing.id, data).subscribe({
+      next: () => {
+        if (before === after) { done(); return; }
+        this.userSvc.assignRoles(editing.id, { roleIds: [...this.selectedRoles], projectId: null }).subscribe({
+          next: done,
+          error: (err: any) => { this.load(); fail({ error: { message: 'Details saved, but the roles were not changed: ' + (err?.error?.message || 'failed') } }); },
+        });
+      },
+      error: fail,
     });
   }
 
   openRoleModal(u: User): void {
     this.roleModalUser.set(u);
     this.selectedRoles.clear();
-    (u.roles || []).forEach(r => this.selectedRoles.add(r.id));
+    this.globalRoles(u).forEach((r: any) => this.selectedRoles.add(r.id));
   }
 
   saveRoles(): void {
@@ -392,7 +495,7 @@ export class UsersListComponent implements OnInit {
     this.saving.set(true);
     this.userSvc.assignRoles(this.roleModalUser()!.id, { roleIds: [...this.selectedRoles], projectId: null }).subscribe({
       next: () => { this.saving.set(false); this.roleModalUser.set(null); this.load(); },
-      error: () => this.saving.set(false)
+      error: (err: any) => { this.saving.set(false); Swal.fire('Roles not changed', err?.error?.message || 'Failed', 'error'); }
     });
   }
 

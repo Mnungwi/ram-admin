@@ -15,12 +15,13 @@ import { DateRangePickerComponent } from '../../../../shared/components/date-ran
 import { Activity } from '../../../../core/models/index';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
+import { CopyPlanDialogComponent } from '../../../../shared/components/copy-plan-dialog/copy-plan-dialog.component';
 import Swal from 'sweetalert2';
 
 @Component({
   selector: 'app-activities',
   standalone: true,
-  imports: [
+  imports: [CopyPlanDialogComponent, 
     CommonModule, FormsModule, ReactiveFormsModule,
     SearchableSelectComponent, DateRangePickerComponent, CKEditorModule,
   ],
@@ -28,6 +29,8 @@ import Swal from 'sweetalert2';
   styleUrls: ['./activities.component.css'],
 })
 export class ActivitiesComponent implements OnInit {
+  /** "Copy from another project" dialog */
+  showCopy = false;
   ckeditorConfig = CKEDITOR_CONFIG;
   projectId = '';
   activities: Activity[] = [];
@@ -79,6 +82,8 @@ export class ActivitiesComponent implements OnInit {
       this.loadActivities();
     });
     this.initForm();
+    // ?copy=1 — right after creating a project: open "Copy from another project"
+    if (this.route.snapshot.queryParamMap.get('copy')) this.showCopy = true;
   }
 
   loadPhases() {

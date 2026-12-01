@@ -1,0 +1,99 @@
+<div class="av-overlay"></div>
+<div class="av">
+  <!-- Toolbar -->
+  <div class="av-bar">
+    <div class="av-title">
+      <i class="fa {{ icon(current) }} me-2"></i>
+      <span class="av-name" [title]="current?.fileName">{{ current?.fileName }}</span>
+      <span class="av-pos" *ngIf="items.length > 1">{{ index + 1 }} / {{ items.length }}</span>
+    </div>
+    <div class="av-tools">
+      <ng-container *ngIf="kind === 'image'">
+        <button type="button" title="Zoom out (−)" (click)="zoomOut()"><i class="fa fa-search-minus"></i></button>
+        <span class="av-zoom">{{ zoom * 100 | number: '1.0-0' }}%</span>
+        <button type="button" title="Zoom in (+)" (click)="zoomIn()"><i class="fa fa-search-plus"></i></button>
+        <button type="button" title="Rotate" (click)="rotate()"><i class="fa fa-redo"></i></button>
+        <button type="button" title="Reset" (click)="resetView()"><i class="fa fa-compress"></i></button>
+        <span class="av-sep"></span>
+      </ng-container>
+      <button type="button" title="Print" (click)="print()" [disabled]="!url"><i class="fa fa-print"></i></button>
+      <button type="button" title="Download" (click)="download()"><i class="fa fa-download"></i></button>
+      <button type="button" title="Details" [class.on]="showInfo" (click)="showInfo = !showInfo"><i class="fa fa-info-circle"></i></button>
+      <span class="av-sep"></span>
+      <button type="button" title="Close (Esc)" (click)="closed.emit()"><i class="fa fa-times"></i></button>
+    </div>
+  </div>
+
+  <div class="av-main">
+    <!-- Stage -->
+    <div class="av-stage">
+      <button type="button" class="av-nav left" *ngIf="items.length > 1" (click)="prev()" title="Previous (←)"><i class="fa fa-chevron-left"></i></button>
+
+      <div *ngIf="loading" class="av-msg"><div class="spinner-border text-light"></div></div>
+      <div *ngIf="!loading && error" class="av-msg">{{ error }}</div>
+
+      <div *ngIf="!loading && !error && kind === 'image' && url" class="av-img-wrap">
+        <img [src]="url" [alt]="current?.fileName"
+          [style.transform]="'scale(' + zoom + ') rotate(' + rotation + 'deg)'">
+      </div>
+      <iframe *ngIf="!loading && !error && kind === 'pdf' && url" [src]="url" [title]="current?.fileName"></iframe>
+
+      <div *ngIf="kind === 'other'" class="av-msg av-noprev">
+        <i class="fa {{ icon(current) }}"></i>
+        <div class="mt-2">Preview is not available for this file type.</div>
+        <button type="button" class="btn btn-light btn-sm mt-3" (click)="download()"><i class="fa fa-download me-1"></i>Download to open</button>
+      </div>
+
+      <button type="button" class="av-nav right" *ngIf="items.length > 1" (click)="next()" title="Next (→)"><i class="fa fa-chevron-right"></i></button>
+    </div>
+
+    <!-- Info panel -->
+    <aside class="av-info" *ngIf="showInfo && current">
+      <ng-container *ngIf="!editing">
+        <div class="av-label">File name</div>
+        <div class="av-value av-break">{{ current.fileName }}</div>
+        <div class="av-label">Category</div>
+        <div class="av-value"><span class="av-chip" *ngIf="current.category">{{ current.category }}</span><span *ngIf="!current.category" class="text-muted">—</span></div>
+        <div class="av-label">Description</div>
+        <div class="av-value">{{ current.description || '—' }}</div>
+        <div class="av-label">Size · Type</div>
+        <div class="av-value">{{ size(current.fileSize) }} · {{ current.mimeType || '—' }}</div>
+        <div class="av-label">Uploaded</div>
+        <div class="av-value">
+          {{ current.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+          <div *ngIf="current.uploadedBy" class="text-muted">by {{ current.uploadedBy.firstName }} {{ current.uploadedBy.lastName }}</div>
+        </div>
+        <div class="av-actions" *ngIf="canEdit">
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="startEdit()"><i class="fa fa-pen me-1"></i>Edit details</button>
+          <button type="button" class="btn btn-outline-danger btn-sm" (click)="remove()"><i class="fa fa-trash me-1"></i>Delete</button>
+        </div>
+      </ng-container>
+
+      <form *ngIf="editing" (ngSubmit)="saveEdit()">
+        <div class="av-label">File name</div>
+        <input class="form-control form-control-sm mb-2" name="fn" [(ngModel)]="edit.fileName" required>
+        <div class="av-label">Category</div>
+        <select class="form-control form-control-sm mb-2" name="cat" [(ngModel)]="edit.category">
+          <option value="">— None —</option>
+          <option *ngFor="let c of categories" [value]="c">{{ c }}</option>
+        </select>
+        <div class="av-label">Description</div>
+        <textarea class="form-control form-control-sm mb-2" rows="3" name="desc" [(ngModel)]="edit.description"></textarea>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-light btn-sm" (click)="editing = false">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving || !edit.fileName.trim()">
+            <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>Save
+          </button>
+        </div>
+      </form>
+
+      <!-- Thumbnails strip -->
+      <div class="av-strip" *ngIf="items.length > 1">
+        <div class="av-label mt-3">All files</div>
+        <div *ngFor="let a of items; let i = index" class="av-strip-item" [class.active]="i === index" (click)="index = i; open()">
+          <i class="fa {{ icon(a) }}"></i><span>{{ a.fileName }}</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>

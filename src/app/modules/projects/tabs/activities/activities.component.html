@@ -65,7 +65,10 @@
       <option value="Pending">Pending</option>
       <option value="Overdue">Overdue</option>
     </select>
-    <button class="btn btn-primary ml-auto" (click)="openAddModal()">
+    <button class="btn btn-outline-primary ml-auto mr-2" (click)="showCopy = true" title="Copy activities (and their budget) from another project">
+      <i class="fa fa-copy mr-2"></i>Copy from project
+    </button>
+    <button class="btn btn-primary" (click)="openAddModal()">
       <i class="fa fa-plus mr-2"></i>New Activity
     </button>
   </div>
@@ -170,7 +173,7 @@
     </h5>
     <button class="btn-close-modal" (click)="closeModal()"><i class="fa fa-times"></i></button>
   </div>
-  <div class="modal-body" style="overflow-y:auto;max-height:85vh">
+  <div class="modal-body" style="overflow-y:auto;flex:1 1 auto;min-height:0">
     <form [formGroup]="form" (ngSubmit)="onSubmit()">
       <div class="row">
         <div class="col-md-8 mb-3">
@@ -265,3 +268,4 @@
     </form>
   </div>
 </div>
+<app-copy-plan-dialog *ngIf="showCopy" [projectId]="projectId" start="activities" (closed)="showCopy = false; $event && loadActivities()"></app-copy-plan-dialog>

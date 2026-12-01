@@ -1,0 +1,63 @@
+.ef-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); backdrop-filter: blur(3px); z-index: 1060; }
+.ef-wrap { position: fixed; inset: 0; z-index: 1065; display: flex; align-items: center; justify-content: center; padding: 16px; pointer-events: none; }
+.ef-panel { pointer-events: auto; width: 100%; max-width: 760px; max-height: 94vh; background: #fff; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 80px rgba(15, 23, 42, .35); animation: efIn .18s ease-out; }
+@keyframes efIn { from { transform: translateY(12px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.ef-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px; color: #fff; transition: background .25s; }
+.ef-head-icon { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, .2); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.ef-head-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
+.ef-title { width: 100%; background: transparent; border: none; outline: none; color: #fff; font-size: 20px; font-weight: 700; padding: 2px 0; }
+.ef-title::placeholder { color: rgba(255, 255, 255, .7); }
+.ef-close { width: 34px; height: 34px; border-radius: 10px; border: none; background: rgba(255, 255, 255, .2); color: #fff; }
+.ef-close:hover { background: rgba(255, 255, 255, .32); }
+
+.ef-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+.ef-label { font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+
+.ef-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.ef-type { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 13px; color: #334155; transition: all .15s; }
+.ef-type i { color: var(--c); width: 16px; text-align: center; }
+.ef-type:hover { border-color: var(--c); }
+.ef-type.active { background: var(--s); border-color: var(--c); color: var(--c); font-weight: 600; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 15%, transparent); }
+
+.ef-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .ef-grid { grid-template-columns: 1fr; } }
+.ef-card { border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; background: #f8fafc; }
+
+.ef-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #475569; cursor: pointer; margin: 0; }
+.ef-switch input { display: none; }
+.ef-switch span { width: 30px; height: 17px; border-radius: 20px; background: #cbd5e1; position: relative; transition: background .15s; }
+.ef-switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.ef-switch input:checked + span { background: #22c55e; }
+.ef-switch input:checked + span::after { transform: translateX(13px); }
+
+.ef-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.ef-seg button { border: 1.5px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 6px 12px; font-size: 12.5px; color: #475569; }
+.ef-seg button.active { border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); font-weight: 600; }
+
+.ef-people { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 6px; min-height: 44px; }
+.ef-chip { display: inline-flex; align-items: center; gap: 6px; background: #eef2ff; color: #3730a3; border-radius: 30px; padding: 3px 6px 3px 3px; font-size: 12.5px; font-weight: 500; }
+.ef-chip button { border: none; background: transparent; color: #6366f1; padding: 0 4px; }
+.ef-av { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ef-people-input { position: relative; flex: 1; min-width: 180px; }
+.ef-people-input input { width: 100%; border: none; outline: none; font-size: 13px; padding: 6px; }
+.ef-people-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 14px 30px rgba(15, 23, 42, .15); max-height: 240px; overflow-y: auto; padding: 4px; margin-top: 4px; }
+.ef-people-list button { display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: none; padding: 7px 8px; border-radius: 8px; text-align: left; }
+.ef-people-list button:hover { background: #f1f5f9; }
+.ef-people-list b { display: block; font-size: 13px; font-weight: 600; color: #0f172a; }
+.ef-people-list small { display: block; font-size: 11px; color: #64748b; }
+
+.ef-foot { padding: 12px 20px; border-top: 1px solid #eef2f7; display: flex; justify-content: flex-end; gap: 8px; background: #fafbfc; }
+.ef-save { color: #fff; border: none; padding: 6px 16px; border-radius: 10px; font-weight: 600; }
+.ef-save:hover { filter: brightness(1.05); color: #fff; }
+
+.ef-vis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .ef-vis { grid-template-columns: 1fr; } }
+.ef-vis-opt { display: flex; align-items: center; gap: 12px; text-align: left; border: 1.5px solid #e2e8f0; background: #fff; border-radius: 14px; padding: 10px 14px; transition: all .15s; }
+.ef-vis-opt > i { width: 36px; height: 36px; border-radius: 10px; background: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ef-vis-opt b { display: block; font-size: 13.5px; color: #0f172a; }
+.ef-vis-opt small { display: block; font-size: 11.5px; color: #64748b; }
+.ef-vis-opt.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 7%, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 14%, transparent); }
+.ef-vis-opt.active > i { background: var(--c); color: #fff; }
+.ef-vis-panel { margin-top: 10px; border-left: 3px solid var(--c); background: #f8fafc; border-radius: 0 12px 12px 0; padding: 10px 12px; }
+.ef-summary { margin-top: 8px; font-size: 12.5px; color: #475569; background: #f1f5f9; border-radius: 10px; padding: 6px 10px; }

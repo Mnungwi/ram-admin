@@ -1,0 +1,89 @@
+<div class="dv-overlay" (click)="closed.emit()"></div>
+<div class="dv" role="dialog" aria-modal="true" [attr.aria-label]="current?.name">
+  <!-- Toolbar -->
+  <header class="dv-bar">
+    <div class="dv-title">
+      <span class="dv-ficon"><i class="fa {{ iconOf(current) }}"></i></span>
+      <div class="dv-titles">
+        <div class="dv-name" [title]="current?.name">{{ current?.name }}</div>
+        <div class="dv-sub">
+          <span *ngIf="title">{{ title }}</span>
+          <span *ngIf="current?.size"> · {{ size(current!.size!) }}</span>
+          <span *ngIf="files.length > 1" class="dv-pos">{{ index + 1 }} of {{ files.length }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="dv-tools">
+      <ng-container *ngIf="kind === 'image' && url">
+        <button type="button" title="Zoom out (−)" (click)="zoomOut()"><i class="fa fa-search-minus"></i></button>
+        <span class="dv-zoom">{{ zoom * 100 | number: '1.0-0' }}%</span>
+        <button type="button" title="Zoom in (+)" (click)="zoomIn()"><i class="fa fa-search-plus"></i></button>
+        <button type="button" title="Rotate" (click)="rotate()"><i class="fa fa-redo"></i></button>
+        <button type="button" title="Fit" (click)="resetView()"><i class="fa fa-compress"></i></button>
+        <span class="dv-sep"></span>
+      </ng-container>
+      <button type="button" title="Print" (click)="print()" [disabled]="loading || (!url && kind !== 'text')"><i class="fa fa-print"></i></button>
+      <button type="button" class="dv-primary" title="Download" (click)="download()"><i class="fa fa-download"></i><span>Download</span></button>
+      <button type="button" title="File details" [class.on]="showInfo" (click)="showInfo = !showInfo"><i class="fa fa-info-circle"></i></button>
+      <span class="dv-sep"></span>
+      <button type="button" title="Close (Esc)" (click)="closed.emit()"><i class="fa fa-times"></i></button>
+    </div>
+  </header>
+
+  <div class="dv-main">
+    <!-- Files list (when several) -->
+    <nav class="dv-files" *ngIf="files.length > 1">
+      <button type="button" *ngFor="let f of files; let i = index" class="dv-file" [class.active]="i === index" (click)="go(i)" [title]="f.name">
+        <i class="fa {{ iconOf(f) }}"></i>
+        <span>{{ f.name }}</span>
+      </button>
+    </nav>
+
+    <!-- Stage -->
+    <section class="dv-stage">
+      <button type="button" class="dv-nav left" *ngIf="files.length > 1" (click)="prev()" title="Previous (←)"><i class="fa fa-chevron-left"></i></button>
+
+      <div *ngIf="loading" class="dv-state">
+        <div class="spinner-border text-light"></div>
+        <div class="mt-2">Loading document…</div>
+      </div>
+
+      <div *ngIf="!loading && error" class="dv-state">
+        <i class="fa fa-exclamation-triangle dv-big text-warning"></i>
+        <div class="mt-2">{{ error }}</div>
+      </div>
+
+      <ng-container *ngIf="!loading && !error">
+        <div *ngIf="kind === 'image' && url" class="dv-img">
+          <img [src]="url" [alt]="current?.name" [style.transform]="'scale(' + zoom + ') rotate(' + rotation + 'deg)'">
+        </div>
+        <div *ngIf="(kind === 'pdf' || kind === 'html') && url" class="dv-paper">
+          <iframe [src]="url" [title]="current?.name"></iframe>
+        </div>
+        <pre *ngIf="kind === 'text'" class="dv-text">{{ textContent }}</pre>
+        <div *ngIf="kind === 'other'" class="dv-state">
+          <i class="fa {{ iconOf(current) }} dv-big"></i>
+          <div class="mt-2 fw-semibold">{{ current?.name }}</div>
+          <div class="dv-muted">This file type can’t be previewed in the browser.</div>
+          <button type="button" class="btn btn-light btn-sm mt-3" (click)="download()"><i class="fa fa-download me-1"></i>Download to open</button>
+        </div>
+      </ng-container>
+
+      <button type="button" class="dv-nav right" *ngIf="files.length > 1" (click)="next()" title="Next (→)"><i class="fa fa-chevron-right"></i></button>
+    </section>
+
+    <!-- Details -->
+    <aside class="dv-info" *ngIf="showInfo && current">
+      <div class="dv-label">File name</div>
+      <div class="dv-value dv-break">{{ current.name }}</div>
+      <div class="dv-label">Type</div>
+      <div class="dv-value">{{ current.mimeType || '—' }}</div>
+      <div class="dv-label">Size</div>
+      <div class="dv-value">{{ current.size ? size(current.size) : '—' }}</div>
+      <ng-container *ngFor="let m of current.meta || []">
+        <div class="dv-label">{{ m.label }}</div>
+        <div class="dv-value">{{ m.value || '—' }}</div>
+      </ng-container>
+    </aside>
+  </div>
+</div>

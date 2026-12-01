@@ -1,39 +1,44 @@
-import { Component, OnInit, AfterViewInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {
-  FormsModule,
-  ReactiveFormsModule,
-  FormBuilder,
-  FormGroup,
-  Validators,
-} from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map, switchMap } from 'rxjs/operators';
 import { ProjectService, PhaseService, DocumentService } from '../../../../core/services/domain.services';
 import { AuthService } from '../../../../core/services/auth.service';
-import { Report, Phase } from '../../../../core/models/index';
+import { Phase } from '../../../../core/models/index';
 import Swal from 'sweetalert2';
 import { Chart, registerables } from 'chart.js';
 Chart.register(...registerables);
 
+// Reports zinasomwa kutoka Documents (category = 'Report').
+// Component hii ni ya kuonyesha tu (summary, by phase, by type, gantt);
+// kuongeza/kuhariri/kufuta/preview/versions hufanywa na modal za DocumentsComponent kupitia (action).
+const DOC_CATEGORY = 'Report';
+
+export type ReportAction = 'edit' | 'delete' | 'preview' | 'download' | 'versions';
+export interface ReportActionEvent {
+  type: ReportAction;
+  doc?: any;
+}
+
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule],
   templateUrl: './reports.component.html',
   styleUrls: ['./reports.component.css'],
 })
 export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
-  projectId = '';
+  /** Ikiwekwa (mfano kutoka Documents), inatumika badala ya route param. */
+  @Input() projectId = '';
+  /** Ombi la kitendo (add/edit/delete/preview/...) ambalo parent (Documents) hulishughulikia. */
+  @Output() action = new EventEmitter<ReportActionEvent>();
+  loading = false;
   activeTab = 'summary';
-  reports: Report[] = [];
-  filteredReports: Report[] = [];
+  reports: any[] = [];
+  filteredReports: any[] = [];
   phases: Phase[] = [];
-  showModal = false;
-  editMode = false;
-  selectedReport: Report | null = null;
-  form!: FormGroup;
   searchTerm = '';
   filterPhase = 'All Phases';
   filterType = 'All Report Types';
@@ -59,6 +64,14 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     'Completion Report',
     'Environmental Report',
   ];
+  reportTypeMeta = [
+    { type: 'Progress Report', name: 'Progress Reports', desc: 'Track overall project progress', color: '#3b82f6', icon: 'fa-chart-line' },
+    { type: 'Test Report', name: 'Test Reports', desc: 'Quality and material test results', color: '#22c55e', icon: 'fa-flask' },
+    { type: 'RFI Report', name: 'RFI Reports', desc: 'Request for Information', color: '#f59e0b', icon: 'fa-question-circle' },
+    { type: 'Inspection Report', name: 'Inspection Reports', desc: 'Site inspection and compliance', color: '#a855f7', icon: 'fa-search' },
+    { type: 'Completion Report', name: 'Completion Reports', desc: 'Project completion and handover', color: '#ef4444', icon: 'fa-flag-checkered' },
+    { type: 'Environmental Report', name: 'Environmental Reports', desc: 'Environmental compliance and impact', color: '#0d9488', icon: 'fa-leaf' },
+  ];
   statuses = ['Completed', 'In Progress', 'Pending', 'Overdue'];
 
   get totalReports() { return this.filteredReports.length; }
@@ -67,9 +80,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   get pendingReports() { return this.filteredReports.filter(r => r.status === 'Pending').length; }
   get overdueReports() { return this.filteredReports.filter(r => r.status === 'Overdue').length; }
 
+  pct(n: number): string {
+    return this.totalReports ? ((n / this.totalReports) * 100).toFixed(2) : '0.00';
+  }
+
   constructor(
     private route: ActivatedRoute,
-    private fb: FormBuilder,
     private projectSvc: ProjectService,
     private phaseSvc: PhaseService,
     private docSvc: DocumentService,
@@ -79,12 +95,20 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   project: any = null;
 
   ngOnInit() {
+    if (this.projectId) {
+      this.init();
+      return;
+    }
     this.route.parent?.params.subscribe((params) => {
       this.projectId = params['id'];
-      this.load();
-      this.loadPhases();
-      this.loadProject();
+      this.init();
     });
+  }
+
+  private init() {
+    this.load();
+    this.loadPhases();
+    this.loadProject();
   }
 
   loadProject() {
@@ -104,50 +128,68 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     return diff > 0 ? diff : 0;
   }
 
+  /** Pakua documents zote za category 'Report' (backend ina limit ya 100 kwa page). */
+  private fetchReportDocs() {
+    const params = { category: DOC_CATEGORY, limit: 100 };
+    const extract = (res: any) => res?.data?.rows || res?.data?.documents || res?.data || [];
+    return this.docSvc.getAll(this.projectId, { ...params, page: 1 }).pipe(
+      switchMap((first: any) => {
+        const totalPages = first?.pagination?.totalPages || 1;
+        if (totalPages <= 1) return of(extract(first));
+        const rest = Array.from({ length: totalPages - 1 }, (_, i) =>
+          this.docSvc.getAll(this.projectId, { ...params, page: i + 2 }).pipe(map(extract)),
+        );
+        return forkJoin(rest).pipe(map((pages: any[]) => [...extract(first), ...pages.flat()]));
+      }),
+      catchError(() => of([])),
+    );
+  }
+
+  private progressFor(status: string): number {
+    const m: any = { Completed: 100, 'In Progress': 50, Pending: 0, Overdue: 0 };
+    return m[status] ?? 0;
+  }
+
+  private stripHtml(html: string): string {
+    if (!html) return '';
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return (div.textContent || '').trim();
+  }
+
+  private mapDoc(d: any) {
+    const status = d.status || 'Completed';
+    const submittedOn = d.submittedOn ? String(d.submittedOn).split('T')[0] : '';
+    return {
+      id: d.id,
+      reportNo: `REP-${d.id.substring(0, 6).toUpperCase()}`,
+      title: d.title || d.fileName,
+      type: d.reportType ? `${d.reportType} Report` : 'Progress Report',
+      reportType: d.reportType || '',
+      subject: this.stripHtml(d.description) || d.title || 'Project Report',
+      description: d.description || '',
+      submittedBy: d.submittedBy || (d.uploadedBy?.firstName ? `${d.uploadedBy.firstName} ${d.uploadedBy.lastName}` : 'System User'),
+      submittedOn: submittedOn || (d.createdAt ? d.createdAt.split('T')[0] : ''),
+      rawSubmittedBy: d.submittedBy || '',
+      rawSubmittedOn: submittedOn,
+      status,
+      progress: this.progressFor(status),
+      phaseId: d.phaseId || '',
+      fileName: d.fileName,
+      fileSize: d.fileSize,
+      version: d.version,
+      uploadedBy: d.uploadedBy,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+      raw: d,
+    };
+  }
+
   load() {
-    forkJoin({
-      reportsRes: this.projectSvc.getReports(this.projectId).pipe(catchError(() => of({ data: { reports: [] } }))),
-      docsRes: this.docSvc.getAll(this.projectId, { limit: 1000 }).pipe(catchError(() => of({ data: { documents: [] } })))
-    }).subscribe(({ reportsRes, docsRes }) => {
-      const dbReports = reportsRes?.data?.reports || reportsRes?.data || [];
-      const docs = docsRes?.data?.documents || docsRes?.data?.rows || docsRes?.data || [];
-      const reportDocs = docs.filter((d: any) => d.category === 'Report' || d.reportType || d.type === 'Report');
-
-      const mappedReports = [
-        ...dbReports.map((r: any) => ({
-          id: r.id,
-          reportNo: r.reportNo || `REP-${r.id.substring(0, 6).toUpperCase()}`,
-          title: r.title,
-          type: r.type || 'Progress Report',
-          subject: r.content || r.title || 'Project Report',
-          submittedBy: r.submittedByUser ? `${r.submittedByUser.firstName} ${r.submittedByUser.lastName}` : (r.submittedBy || 'System User'),
-          submittedOn: r.submittedOn ? r.submittedOn.split('T')[0] : (r.createdAt ? r.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
-          status: r.status ? (r.status.charAt(0).toUpperCase() + r.status.slice(1)) : 'Completed',
-          progress: r.progress || 100,
-          phaseId: r.phaseId || '',
-          fileUrl: r.fileUrl || '',
-          fileName: r.fileName || ''
-        })),
-        ...reportDocs.map((d: any) => ({
-          id: d.id,
-          reportNo: d.documentNo || d.code || `REP-${d.id.substring(0, 6).toUpperCase()}`,
-          title: d.title || d.fileName,
-          type: d.reportType || d.drawingType || d.type || 'Progress Report',
-          subject: d.description || d.title || 'Project Report',
-          submittedBy: d.submittedBy || (d.uploadedBy?.firstName ? `${d.uploadedBy.firstName} ${d.uploadedBy.lastName}` : 'System User'),
-          submittedOn: d.submittedOn || (d.createdAt ? d.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
-          status: d.status || 'Completed',
-          progress: d.progress || 100,
-          phaseId: d.phaseId || '',
-          fileUrl: d.filePath,
-          fileName: d.fileName
-        }))
-      ];
-
-      const uniqueMap = new Map();
-      mappedReports.forEach(item => uniqueMap.set(item.id, item));
-      this.reports = Array.from(uniqueMap.values());
-
+    this.loading = true;
+    this.fetchReportDocs().subscribe((docs: any[]) => {
+      this.reports = docs.filter((d) => d.category === DOC_CATEGORY).map((d) => this.mapDoc(d));
+      this.loading = false;
       this.applyFilters();
     });
   }
@@ -231,10 +273,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.allPhasesForView = list;
 
-    const s = (this.currentPage - 1) * this.pageSize;
-    this.pagedReports = this.filteredReports.slice(s, s + this.pageSize);
-    const totalP = Math.ceil(this.filteredReports.length / this.pageSize) || 1;
-    this.pages = Array.from({ length: totalP }, (_, i) => i + 1);
+    this.updatePage();
 
     this.upcomingReportsList = this.reports
       .filter(r => r.status === 'Pending' || r.status === 'In Progress')
@@ -244,6 +283,19 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.latestReportsList = this.reports
       .slice(0, 5)
       .map(r => ({ title: r.title, status: r.status }));
+  }
+
+  updatePage() {
+    const s = (this.currentPage - 1) * this.pageSize;
+    this.pagedReports = this.filteredReports.slice(s, s + this.pageSize);
+    const totalP = Math.ceil(this.filteredReports.length / this.pageSize) || 1;
+    this.pages = Array.from({ length: totalP }, (_, i) => i + 1);
+  }
+
+  goToPage(p: number) {
+    if (p < 1 || p > this.totalPages) return;
+    this.currentPage = p;
+    this.updatePage();
   }
 
   getPhaseStatusClass(status: string) {
@@ -273,7 +325,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       );
     }
     if (this.filterPhase && this.filterPhase !== 'All Phases') {
-      r = r.filter((x) => x.phaseId === this.filterPhase || (x as any).phaseName === this.filterPhase);
+      r = r.filter((x) => x.phaseId === this.filterPhase);
     }
     if (this.filterType && this.filterType !== 'All Report Types') {
       r = r.filter((x) => x.type === this.filterType);
@@ -329,13 +381,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (existing) existing.destroy();
     } catch (e) {}
 
-    const types = [
-      'Progress Report',
-      'Test Report',
-      'RFI Report',
-      'Inspection Report',
-      'Completion Report',
-    ];
+    const types = this.reportTypes;
     const typeCounts = types.map(t => this.filteredReports.filter(r => r.type === t).length);
     try {
       const c = new Chart(el, {
@@ -351,6 +397,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
                 '#f59e0b',
                 '#a855f7',
                 '#ef4444',
+                '#0d9488',
               ],
               borderWidth: 0,
             },
@@ -422,7 +469,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     const totalData = Array(12).fill(0);
 
     this.filteredReports.forEach(r => {
-      const dateStr = r.submittedOn || (r as any).createdAt;
+      const dateStr = r.submittedOn || r.createdAt;
       if (dateStr) {
         const d = new Date(dateStr);
         if (!isNaN(d.getTime())) {
@@ -474,100 +521,19 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  initForm(r?: Report) {
-    this.form = this.fb.group({
-      title: [r?.title || '', Validators.required],
-      reportNo: [r?.reportNo || '', Validators.required],
-      type: [r?.type || 'Progress Report', Validators.required],
-      subject: [r?.subject || '', Validators.required],
-      status: [r?.status || 'Pending', Validators.required],
-      submittedBy: [r?.submittedBy || '', Validators.required],
-      submittedOn: [r?.submittedOn || ''],
-      progress: [
-        r?.progress ?? 0,
-        [Validators.required, Validators.min(0), Validators.max(100)],
-      ],
-      phaseId: [r?.phaseId || ''],
-    });
+  // ══════════════════════════════════════════════════════════
+  // ACTIONS → hushughulikiwa na modal za Documents
+  // ══════════════════════════════════════════════════════════
+
+  private emit(type: ReportAction, r?: any) {
+    this.action.emit({ type, doc: r?.raw });
   }
 
-  openAddModal() {
-    this.editMode = false;
-    this.selectedReport = null;
-    this.initForm();
-    this.showModal = true;
-  }
-  openEditModal(r: Report) {
-    this.editMode = true;
-    this.selectedReport = r;
-    this.initForm(r);
-    this.showModal = true;
-  }
-  closeModal() {
-    this.showModal = false;
-  }
-
-  onSubmit() {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-    const val = this.form.value;
-    if (this.editMode && this.selectedReport) {
-      this.projectSvc.updateReport(this.projectId, this.selectedReport.id, val).subscribe({
-        next: () => {
-          Swal.fire({
-            icon: 'success',
-            title: 'Report Updated!',
-            timer: 1500,
-            showConfirmButton: false,
-          });
-          this.load();
-        },
-        error: (err) => Swal.fire('Error', err.error?.message || 'Failed to update report', 'error')
-      });
-    } else {
-      this.projectSvc.createReport(this.projectId, val).subscribe({
-        next: () => {
-          Swal.fire({
-            icon: 'success',
-            title: 'Report Added!',
-            timer: 1500,
-            showConfirmButton: false,
-          });
-          this.load();
-        },
-        error: (err) => Swal.fire('Error', err.error?.message || 'Failed to create report', 'error')
-      });
-    }
-    this.closeModal();
-  }
-
-  deleteReport(r: Report) {
-    Swal.fire({
-      title: 'Delete Report?',
-      text: `Delete "${r.title}"?`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      confirmButtonText: 'Yes, delete!',
-    }).then((res) => {
-      if (res.isConfirmed) {
-        this.projectSvc.deleteReport(this.projectId, r.id).subscribe({
-          next: () => {
-            Swal.fire({
-              icon: 'success',
-              title: 'Deleted!',
-              timer: 1200,
-              showConfirmButton: false,
-            });
-            this.load();
-          },
-          error: (err) => Swal.fire('Error', err.error?.message || 'Failed to delete report', 'error')
-        });
-      }
-    });
-  }
+  openEditModal(r: any) { this.emit('edit', r); }
+  deleteReport(r: any) { this.emit('delete', r); }
+  openPreview(r: any) { this.emit('preview', r); }
+  download(r: any) { this.emit('download', r); }
+  openVersionsModal(r: any) { this.emit('versions', r); }
 
   getTypeClass(t: string) {
     const m: any = {
@@ -592,12 +558,9 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   getReportsByType(t: string) {
-    return this.reports.filter((r) => r.type === t);
+    return this.filteredReports.filter((r) => r.type === t);
   }
 
-  get f() {
-    return this.form.controls;
-  }
   get Math() {
     return Math;
   }

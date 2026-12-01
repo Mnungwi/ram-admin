@@ -17,8 +17,12 @@
 }
 .modal-panel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  /* the global .modal-panel is a full-height side panel (top:0; bottom:0) —
+     with top:50% that bottom:0 squeezed this dialog to half the screen */
+  right: auto; bottom: auto; height: auto; max-height: 92vh;
+  display: flex; flex-direction: column;
   background: var(--card-bg); border-radius: var(--radius-lg);
-  width: 700px; max-width: 95vw; z-index: 1050;
+  width: 760px; max-width: 95vw; z-index: 1050;
   box-shadow: 0 20px 60px rgba(0,0,0,0.2);
   animation: slideUp 0.25s ease;
 }
@@ -36,3 +40,5 @@
   from { opacity: 0; transform: translate(-50%, -40%); }
   to { opacity: 1; transform: translate(-50%, -50%); }
 }
+
+.pl-lock { margin-left: 6px; font-size: 10.5px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 20px; padding: 1px 7px; white-space: nowrap; }

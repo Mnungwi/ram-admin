@@ -1,3 +1,4 @@
+import { FileDropComponent } from '../../shared/components/file-drop/file-drop.component';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -9,7 +10,7 @@ import Swal from 'sweetalert2';
 @Component({
   selector: 'app-profile-page',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FileDropComponent],
   templateUrl: './profile-page.component.html',
   styleUrls: ['./profile-page.component.css'],
 })

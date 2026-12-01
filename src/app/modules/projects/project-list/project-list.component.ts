@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -16,6 +16,7 @@ import {
 import { ClientService } from '../../../core/services/client.service';
 import { Project } from '../../../core/models/index';
 import Swal from 'sweetalert2';
+import { AuthService } from '../../../core/services/auth.service';
 import {
   SearchableSelectComponent,
   SelectOption,
@@ -74,6 +75,9 @@ export class ProjectListComponent implements OnInit {
     private userSvc: UserService,
     private projectSvs: ProjectService,
     public mediaSvc: MediaService,
+    public auth: AuthService,
+    private route: ActivatedRoute,
+    private router: Router,
   ) {}
 
   ngOnInit() {
@@ -102,6 +106,8 @@ export class ProjectListComponent implements OnInit {
 
     this.initForm();
     this.loadProjects();
+    // opened from the menu's "New Project" (/projects/new)
+    if (this.route.snapshot.data['openNew']) this.openAddModal();
   }
   loadProjects() {
     this.loading = true;
@@ -173,7 +179,9 @@ export class ProjectListComponent implements OnInit {
       currency: [project?.currency || 'TZS', Validators.required],
       description: [project?.description || ''],
       location: [project?.location || ''],
-      projectManagerId: [project?.projectManager || ''],
+      // the ID — "projectManager" is the joined user object, which left the
+      // select empty when editing (and saving then removed the manager)
+      projectManagerId: [(project as any)?.projectManagerId || (project as any)?.projectManager?.id || null],
       image: [project?.image || ''],
       name_sw: [project?.name_sw || ''],
       description_sw: [project?.description_sw || ''],
@@ -219,7 +227,9 @@ export class ProjectListComponent implements OnInit {
       return;
     }
 
-    const val = this.form.value;
+    const val = { ...this.form.value };
+    // "no manager" is null, never an empty string
+    if (!val.projectManagerId) val.projectManagerId = null;
 
     if (this.editMode && this.selectedProject) {
       this.projectSvs.update(this.selectedProject.id, val).subscribe({
@@ -244,15 +254,21 @@ export class ProjectListComponent implements OnInit {
       });
     } else {
       this.projectSvs.create(val).subscribe({
-        next: () => {
+        next: (res: any) => {
           this.closeModal();
           this.loadProjects(); // reload list kutoka DB
+          const id = res?.data?.project?.id || res?.data?.id;
+          // offer to start from an earlier project's plan instead of typing it again
           Swal.fire({
             icon: 'success',
-            title: 'Created!',
-            text: 'Project created successfully.',
-            timer: 1800,
-            showConfirmButton: false,
+            title: 'Project created',
+            text: 'Copy activities, budget and material budget from an existing project? You can edit everything afterwards.',
+            showCancelButton: !!id,
+            showConfirmButton: true,
+            confirmButtonText: id ? 'Copy from a project' : 'OK',
+            cancelButtonText: 'Start empty',
+          }).then((r) => {
+            if (id && r.isConfirmed) this.router.navigate(['/projects', id, 'activities'], { queryParams: { copy: 1 } });
           });
         },
         error: (err) => {

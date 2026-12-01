@@ -1,4 +1,5 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AuthService } from '../../core/services/auth.service';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
@@ -14,6 +15,17 @@ import Swal from 'sweetalert2';
   selector: 'app-website-content',
   standalone: true,
   imports: [CommonModule, RouterLink, FormsModule, ReactiveFormsModule, MediaLibraryModalComponent, CKEditorModule],
+  styles: [`
+    .theme-card { border: 2px solid #E5E7EB; border-radius: 14px; padding: 12px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+    .theme-card:hover { border-color: #CBD5E1; }
+    .theme-card.selected { border-color: #16A34A; box-shadow: 0 0 0 4px rgba(22,163,74,.12); }
+    .theme-preview { height: 120px; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; border: 1px solid #E5E7EB; position: relative; overflow: hidden; }
+    .tp-nav { height: 12px; border-radius: 4px; }
+    .tp-hero { flex: 1; border-radius: 6px; }
+    .tp-row { display: flex; gap: 6px; height: 26px; }
+    .tp-row i { flex: 1; border-radius: 5px; }
+    .tp-btn { position: absolute; left: 18px; top: 46px; width: 54px; height: 12px; border-radius: 4px; }
+  `],
   template: `
     <div class="page-header">
       <div>
@@ -503,20 +515,33 @@ import Swal from 'sweetalert2';
             <label class="form-label fw-bold">Staff Webmail URL</label>
             <input type="text" class="form-control" [(ngModel)]="brandingData.footerStaffMailUrl">
           </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label fw-bold">Staff Portal URL</label>
+            <input type="text" class="form-control" [(ngModel)]="brandingData.footerPortalUrl" placeholder="https://portal.example.com">
+            <div class="text-muted small mt-1">Leave empty to hide the "Staff Portal" link.</div>
+          </div>
         </div>
 
-        <h5 class="fw-bold mt-4 mb-3 border-bottom pb-2 text-primary">Pemba Office</h5>
+        <h5 class="fw-bold mt-4 mb-3 border-bottom pb-2 text-primary">Footer Related Links</h5>
+        <div class="row g-2 align-items-center mb-2" *ngFor="let l of relatedLinks; let i = index">
+          <div class="col-md-5"><input type="text" class="form-control form-control-sm" [(ngModel)]="l.label" placeholder="Label (e.g. Contractors Registration Board)"></div>
+          <div class="col-md-6"><input type="text" class="form-control form-control-sm" [(ngModel)]="l.url" placeholder="https://..."></div>
+          <div class="col-md-1 text-end"><button class="btn btn-sm btn-outline-danger" (click)="relatedLinks.splice(i, 1)" title="Remove"><i class="bi bi-trash"></i></button></div>
+        </div>
+        <button class="btn btn-sm btn-outline-primary mb-2" (click)="relatedLinks.push({ label: '', url: '' })"><i class="bi bi-plus-lg"></i> Add link</button>
+
+        <h5 class="fw-bold mt-4 mb-3 border-bottom pb-2 text-primary">Branch Office <small class="text-muted fw-normal">(optional — leave the address empty to hide it)</small></h5>
         <div class="row">
           <div class="col-md-4 mb-3">
-            <label class="form-label fw-bold">Pemba Address</label>
+            <label class="form-label fw-bold">Branch Address</label>
             <input type="text" class="form-control" [(ngModel)]="brandingData.pembaAddress">
           </div>
           <div class="col-md-4 mb-3">
-            <label class="form-label fw-bold">Pemba Phone</label>
+            <label class="form-label fw-bold">Branch Phone</label>
             <input type="text" class="form-control" [(ngModel)]="brandingData.pembaPhone">
           </div>
           <div class="col-md-4 mb-3">
-            <label class="form-label fw-bold">Pemba Email</label>
+            <label class="form-label fw-bold">Branch Email</label>
             <input type="text" class="form-control" [(ngModel)]="brandingData.pembaEmail">
           </div>
         </div>
@@ -535,9 +560,42 @@ import Swal from 'sweetalert2';
            own Appearance settings. This is what the public site's visitors see. -->
       <div *ngIf="activeTab() === 'theme'" class="card p-4 border rounded">
         <p class="text-muted small mb-4">
-          Colors for <strong>unitedram.com itself</strong> (the public marketing site) — completely independent from the
-          admin panel's own Appearance settings. Each client's database controls its own website look.
+          Look of the <strong>public website</strong> — completely independent from the admin panel's own Appearance
+          settings. Every client runs the same website code; this client's database chooses its design and colors.
         </p>
+
+        <ng-container *ngIf="isSuperAdmin(); else designReadOnly">
+        <label class="form-label fw-bold small">Website design <span class="badge ms-1" style="background:#0F172A; color:#fff;"><i class="bi bi-shield-lock me-1"></i>Super Admin</span></label>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6" *ngFor="let t of websiteThemes">
+            <button type="button" class="theme-card w-100 text-start" [class.selected]="brandingData.websiteTheme === t.id" (click)="pickWebsiteTheme(t)">
+              <div class="theme-preview" [style.background]="t.preview.bg">
+                <span class="tp-nav" [style.background]="t.preview.nav"></span>
+                <span class="tp-hero" [style.background]="t.preview.hero"></span>
+                <span class="tp-row">
+                  <i [style.background]="t.preview.card"></i><i [style.background]="t.preview.card"></i><i [style.background]="t.preview.card"></i>
+                </span>
+                <span class="tp-btn" [style.background]="t.colors.primary"></span>
+              </div>
+              <div class="d-flex align-items-start gap-2 mt-2">
+                <i class="bi" [ngClass]="brandingData.websiteTheme === t.id ? 'bi-check-circle-fill text-success' : 'bi-circle text-muted'"></i>
+                <div>
+                  <div class="fw-bold">{{ t.name }}</div>
+                  <div class="text-muted small">{{ t.description }}</div>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+        <div class="text-muted small mb-3">Choosing a design loads its default colors below — adjust them to the client's brand if needed.</div>
+        </ng-container>
+        <ng-template #designReadOnly>
+          <div class="alert alert-light border d-flex align-items-center gap-2 mb-4">
+            <i class="bi bi-shield-lock fs-5 text-muted"></i>
+            <div>Website design: <strong>{{ currentThemeName() }}</strong>
+              <div class="text-muted small">Only a Super Admin can change the design. You can adjust the colors below.</div></div>
+          </div>
+        </ng-template>
 
         <div class="row">
           <div class="col-md-3 mb-4">
@@ -615,6 +673,45 @@ import Swal from 'sweetalert2';
       </div>
 
       <!-- 9. HOMEPAGE SECTIONS & CTA TAB -->
+      <!-- WEBSITE TEXTS TAB — every label/heading/button/message on the public site (EN + SW) -->
+      <div *ngIf="activeTab() === 'texts'" class="card p-4 border rounded">
+        <p class="text-muted small mb-3">
+          Every word on the public website that is not a content record (menus, buttons, headings, form labels,
+          messages, SEO fallbacks). Leave Kiswahili empty and it is translated automatically when you save.
+        </p>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <div class="input-group input-group-sm" style="flex: 1 1 260px; max-width: 420px;">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" placeholder="Search key, English or Kiswahili…" [ngModel]="textsSearch()" (ngModelChange)="textsSearch.set($event)">
+          </div>
+          <select class="form-select form-select-sm" style="width: 240px; flex: 0 0 auto;" [ngModel]="textsGroup()" (ngModelChange)="textsGroup.set($event)">
+            <option value="">All sections ({{ texts().length }})</option>
+            <option *ngFor="let g of textGroups()" [value]="g.id">{{ g.label }} ({{ g.count }})</option>
+          </select>
+          <div class="ms-auto d-flex align-items-center gap-2">
+            <span class="badge bg-warning text-dark" *ngIf="dirtyTexts().length">{{ dirtyTexts().length }} unsaved</span>
+            <button class="btn btn-primary btn-sm text-nowrap" [disabled]="!dirtyTexts().length || savingTexts()" (click)="saveTexts()">
+              <span class="spinner-border spinner-border-sm me-1" *ngIf="savingTexts()"></span><i class="bi bi-save" *ngIf="!savingTexts()"></i> Save changes
+            </button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 62vh;">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
+              <tr><th style="width: 22%">Key</th><th style="width: 39%">English</th><th style="width: 39%">Kiswahili</th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let t of filteredTexts(); trackBy: trackKey" [class.table-warning]="isDirty(t)">
+                <td><code class="small">{{ t.key }}</code></td>
+                <td><textarea class="form-control form-control-sm" rows="1" style="resize: vertical; min-height: 31px;" [(ngModel)]="t.en" (ngModelChange)="touchTexts()"></textarea></td>
+                <td><textarea class="form-control form-control-sm" rows="1" style="resize: vertical; min-height: 31px;" [(ngModel)]="t.sw" (ngModelChange)="touchTexts()" placeholder="(auto-translate)"></textarea></td>
+              </tr>
+              <tr *ngIf="!filteredTexts().length"><td colspan="3" class="text-center text-muted py-4">No texts match.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div *ngIf="activeTab() === 'sections'" class="card p-4 border rounded">
         <!-- 9.0 Section Headings Config -->
         <h5 class="fw-bold text-primary border-bottom pb-2 mb-3">Homepage Section Headings & Titles</h5>
@@ -652,7 +749,7 @@ import Swal from 'sweetalert2';
             <input type="text" class="form-control" [(ngModel)]="homeServicesTitleSw">
           </div>
           <div class="col-md-6 mb-2">
-            <label class="form-label fw-bold text-dark text-small">Featured Projects Section Subtitle</label>
+            <label class="form-label fw-bold text-dark text-small">Projects Section — small heading</label>
             <input type="text" class="form-control" [(ngModel)]="homeProjectsSubtitle" placeholder="e.g. Our Works">
           </div>
           <div class="col-md-6 mb-3">
@@ -660,12 +757,20 @@ import Swal from 'sweetalert2';
             <input type="text" class="form-control" [(ngModel)]="homeProjectsSubtitleSw">
           </div>
           <div class="col-md-6 mb-2">
-            <label class="form-label fw-bold text-dark text-small">Featured Projects Section Main Title</label>
+            <label class="form-label fw-bold text-dark text-small">Projects Section — main title <span class="text-muted fw-normal">(Farida design: last word in orange)</span></label>
             <input type="text" class="form-control" [(ngModel)]="homeProjectsTitle" placeholder="e.g. Featured Infrastructure">
           </div>
           <div class="col-md-6 mb-3">
             <label class="form-label small text-muted">🇹🇿 Kiswahili (auto-tafsiri ikiachwa wazi)</label>
             <input type="text" class="form-control" [(ngModel)]="homeProjectsTitleSw">
+          </div>
+          <div class="col-12 mb-3">
+            <div class="alert alert-info small d-flex gap-2 align-items-start mb-0">
+              <i class="bi bi-info-circle fs-6"></i>
+              <div><strong>Which projects appear?</strong> Tick <strong>"Show on Home"</strong> in
+                <a routerLink="/website-projects" class="fw-bold">Website Manager → Public Projects</a> — they are shown in their
+                <strong>Display Order</strong> (up to 6). If no project is ticked, the newest projects are shown automatically.</div>
+            </div>
           </div>
         </div>
 
@@ -1012,9 +1117,38 @@ export class WebsiteContentComponent implements OnInit {
     { id: 'branding', label: 'Branding & Contact Info' },
     { id: 'theme', label: 'Website Theme' },
     { id: 'banners', label: 'Page Banners' },
-    { id: 'sections', label: 'Homepage Showcase & CTA' }
+    { id: 'sections', label: 'Homepage Showcase & CTA' },
+    { id: 'texts', label: 'Website Texts (EN/SW)' }
   ];
   activeTab = signal('hero');
+
+  // ── Website texts (website_texts table) ──
+  texts = signal<{ key: string; en: string; sw: string }[]>([]);
+  private textsOriginal = new Map<string, string>();
+  textsSearch = signal('');
+  textsGroup = signal('');
+  savingTexts = signal(false);
+  private textsTick = signal(0); // bumps on every edit so dirtyTexts() recomputes
+  relatedLinks: { label: string; url: string }[] = [];
+  private readonly textGroupLabels: Record<string, string> = {
+    nav: 'Menu', topbar: 'Top bar', header: 'Header', footer: 'Footer', home: 'Home page', about: 'About page',
+    services: 'Services', projects: 'Projects', projectDetail: 'Project details', gallery: 'Gallery', news: 'News',
+    careers: 'Careers', contact: 'Contact', validation: 'Form validation', status: 'Project status', common: 'Shared buttons & labels',
+    lang: 'Language names', seo: 'SEO (page titles & descriptions)',
+  };
+  textGroups = computed(() => {
+    const counts = new Map<string, number>();
+    for (const t of this.texts()) { const g = t.key.split('.')[0]; counts.set(g, (counts.get(g) || 0) + 1); }
+    return [...counts.entries()].map(([id, count]) => ({ id, count, label: this.textGroupLabels[id] || id }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  });
+  filteredTexts = computed(() => {
+    const q = this.textsSearch().trim().toLowerCase();
+    const g = this.textsGroup();
+    return this.texts().filter((t) => (!g || t.key.startsWith(g + '.')) &&
+      (!q || t.key.toLowerCase().includes(q) || (t.en || '').toLowerCase().includes(q) || (t.sw || '').toLowerCase().includes(q)));
+  });
+  dirtyTexts = computed(() => { this.textsTick(); return this.texts().filter((t) => this.isDirty(t)); });
   loading = signal(false);
 
   // Settings models
@@ -1056,6 +1190,7 @@ export class WebsiteContentComponent implements OnInit {
     footerServices: '',
     footerWhatsappNumber: '',
     footerStaffMailUrl: '',
+    footerPortalUrl: '',
     pembaAddress: '',
     pembaPhone: '',
     pembaEmail: '',
@@ -1065,7 +1200,8 @@ export class WebsiteContentComponent implements OnInit {
     themePrimaryColor: '#3E50B4',
     themeSecondaryColor: '#D97706',
     themeDarkColor: '#0F172A',
-    themeDarkAccent: '#1E293B'
+    themeDarkAccent: '#1E293B',
+    websiteTheme: 'united'
     // Letter footer/watermark/accent-color/font/sign-off settings moved to
     // their own page — see letter-template.component.ts.
   };
@@ -1189,6 +1325,7 @@ export class WebsiteContentComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadAll();
+    this.loadTexts();
   }
 
   loadAll(): void {
@@ -1259,6 +1396,11 @@ export class WebsiteContentComponent implements OnInit {
         this.brandingData.footerAboutText = data.footer_about_text || '';
         this.brandingData.footerWhatsappNumber = data.footer_whatsapp_number || '';
         this.brandingData.footerStaffMailUrl = data.footer_staff_mail_url || '';
+        this.brandingData.footerPortalUrl = data.footer_portal_url || '';
+        try {
+          const links = JSON.parse(data.footer_related_links_json || '[]');
+          this.relatedLinks = Array.isArray(links) ? links.map((l: any) => ({ label: l?.label || '', url: l?.url || '' })) : [];
+        } catch { this.relatedLinks = []; }
         this.brandingData.pembaAddress = data.contact_pemba_address || '';
         this.brandingData.pembaPhone = data.contact_pemba_phone || '';
         this.brandingData.pembaEmail = data.contact_pemba_email || '';
@@ -1266,6 +1408,7 @@ export class WebsiteContentComponent implements OnInit {
         this.brandingData.themeSecondaryColor = data.theme_secondary_color || '#D97706';
         this.brandingData.themeDarkColor = data.theme_dark_color || '#0F172A';
         this.brandingData.themeDarkAccent = data.theme_dark_accent || '#1E293B';
+        this.brandingData.websiteTheme = this.websiteThemes.some(t => t.id === data.website_theme) ? data.website_theme : 'united';
         if (data.footer_services_json) {
           try {
             this.brandingData.footerServices = (JSON.parse(data.footer_services_json) || []).join(', ');
@@ -1631,6 +1774,8 @@ export class WebsiteContentComponent implements OnInit {
       ),
       footer_whatsapp_number: this.brandingData.footerWhatsappNumber,
       footer_staff_mail_url: this.brandingData.footerStaffMailUrl,
+      footer_portal_url: this.brandingData.footerPortalUrl,
+      footer_related_links_json: JSON.stringify(this.relatedLinks.filter(l => l.label.trim() && l.url.trim())),
       contact_pemba_address: this.brandingData.pembaAddress,
       contact_pemba_phone: this.brandingData.pembaPhone,
       contact_pemba_email: this.brandingData.pembaEmail
@@ -1641,16 +1786,84 @@ export class WebsiteContentComponent implements OnInit {
     });
   }
 
+  private auth = inject(AuthService);
+  /** Only super admins may switch between website designs (enforced by the API too) */
+  isSuperAdmin = computed(() => (this.auth.currentUser()?.roles || []).some((r: any) => r?.slug === 'super_admin' || r?.slug === 'system_admin'));
+  currentThemeName(): string {
+    return this.websiteThemes.find((t) => t.id === this.brandingData.websiteTheme)?.name || this.brandingData.websiteTheme;
+  }
+
+  // Public-website designs (must match website/src/app/core/theme/themes.ts)
+  readonly websiteThemes = [
+    {
+      id: 'united', name: 'United Ram — Dark Premium',
+      description: 'Dark slate background, sapphire blue & gold, glass panels.',
+      colors: { primary: '#3E50B4', secondary: '#D97706', dark: '#0F172A', darkAccent: '#1E293B' },
+      preview: { bg: '#0F172A', nav: '#1E293B', hero: 'linear-gradient(135deg,#1E3A8A,#0F172A)', card: '#1E293B' },
+    },
+    {
+      id: 'farida', name: 'Farida — Light Corporate',
+      description: 'White pages, navy header & footer, bold orange accents.',
+      colors: { primary: '#FC5E28', secondary: '#FFB020', dark: '#040E26', darkAccent: '#0B1D45' },
+      preview: { bg: '#FFFFFF', nav: '#040E26', hero: 'linear-gradient(90deg,#040E26,#0B1D45)', card: '#F5F7FB' },
+    },
+  ];
+
+  pickWebsiteTheme(t: { id: string; colors: { primary: string; secondary: string; dark: string; darkAccent: string } }): void {
+    this.brandingData.websiteTheme = t.id;
+    this.brandingData.themePrimaryColor = t.colors.primary;
+    this.brandingData.themeSecondaryColor = t.colors.secondary;
+    this.brandingData.themeDarkColor = t.colors.dark;
+    this.brandingData.themeDarkAccent = t.colors.darkAccent;
+  }
+
+  // ── WEBSITE TEXTS ─────────────────────────────────────────
+  loadTexts(): void {
+    this.http.get<any>(`${this.adminApiUrl}/texts`).subscribe({
+      next: (res) => {
+        const dict = res?.data || {};
+        const rows = Object.keys(dict).sort().map((key) => ({ key, en: dict[key]?.en || '', sw: dict[key]?.sw || '' }));
+        this.textsOriginal = new Map(rows.map((r) => [r.key, r.en + '\u0000' + r.sw]));
+        this.texts.set(rows);
+        this.textsTick.update((v) => v + 1);
+      },
+      error: () => Swal.fire('Error', 'Failed to load website texts.', 'error'),
+    });
+  }
+
+  isDirty(t: { key: string; en: string; sw: string }): boolean {
+    return this.textsOriginal.get(t.key) !== t.en + '\u0000' + t.sw;
+  }
+
+  touchTexts(): void { this.textsTick.update((v) => v + 1); }
+
+  trackKey = (_: number, t: { key: string }) => t.key;
+
+  saveTexts(): void {
+    const changed = this.dirtyTexts();
+    if (!changed.length || this.savingTexts()) return;
+    this.savingTexts.set(true);
+    this.http.put<any>(`${this.adminApiUrl}/texts`, { texts: changed }).subscribe({
+      next: (res) => {
+        this.savingTexts.set(false);
+        Swal.fire('Saved', `${res?.data?.saved ?? changed.length} text(s) saved — reload the website to see them.`, 'success');
+        this.loadTexts(); // picks up auto-translated Kiswahili
+      },
+      error: () => { this.savingTexts.set(false); Swal.fire('Error', 'Failed to save website texts.', 'error'); },
+    });
+  }
+
   saveThemeSettings(): void {
     Swal.fire({ title: 'Saving Website Theme...', didOpen: () => Swal.showLoading() });
     const payload = {
       theme_primary_color: this.brandingData.themePrimaryColor,
       theme_secondary_color: this.brandingData.themeSecondaryColor,
       theme_dark_color: this.brandingData.themeDarkColor,
-      theme_dark_accent: this.brandingData.themeDarkAccent
+      theme_dark_accent: this.brandingData.themeDarkAccent,
+      ...(this.isSuperAdmin() ? { website_theme: this.brandingData.websiteTheme } : {}),
     };
     this.http.put(`${this.adminApiUrl}/settings`, payload).subscribe({
-      next: () => Swal.fire('Saved', 'Website theme updated — reload unitedram.com to see it live.', 'success'),
+      next: () => Swal.fire('Saved', 'Website theme updated — reload the public website to see it live.', 'success'),
       error: () => Swal.fire('Error', 'Failed to update website theme.', 'error')
     });
   }
@@ -1700,7 +1913,7 @@ export class WebsiteContentComponent implements OnInit {
     }).then(res => {
       if (res.isConfirmed) {
         this.accordionItems.splice(index, 1);
-        Swal.fire('Deleted!', 'Showcase item removed locally. Save to apply.', 'success');
+        this.saveListNow('home_accordion_json', this.accordionItems, 'Showcase item removed from the website.');
       }
     });
   }
@@ -1728,8 +1941,16 @@ export class WebsiteContentComponent implements OnInit {
     }).then(res => {
       if (res.isConfirmed) {
         this.partnerItems.splice(index, 1);
-        Swal.fire('Deleted!', 'Partner logo removed locally. Save to apply.', 'success');
+        this.saveListNow('home_partners_json', this.partnerItems, 'Partner logo removed from the website.');
       }
+    });
+  }
+
+  /** Deleting saves at once — earlier a delete only changed the screen and came back on refresh unless "Save" was pressed. */
+  private saveListNow(key: string, items: any[], doneText: string): void {
+    this.http.put(`${this.adminApiUrl}/settings`, { [key]: JSON.stringify(items) }).subscribe({
+      next: () => Swal.fire({ icon: 'success', title: 'Deleted', text: doneText, timer: 1500, showConfirmButton: false }),
+      error: () => Swal.fire('Error', 'Could not delete — please try again.', 'error'),
     });
   }
 

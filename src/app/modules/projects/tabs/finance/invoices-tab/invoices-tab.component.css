@@ -110,3 +110,6 @@
   padding: 12px;
   text-align: center;
 }
+
+.att-btn { position:relative; }
+.att-n { position:absolute; top:-6px; right:-6px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:#1a56db; color:#fff; font-size:10px; line-height:16px; font-weight:700; }

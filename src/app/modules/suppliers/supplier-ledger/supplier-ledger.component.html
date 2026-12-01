@@ -1,228 +1,332 @@
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Supplier Ledger</h1>
-    <p class="page-subtitle" *ngIf="supplier">{{ supplier.name }} <span *ngIf="supplier.phone">— {{ supplier.phone }}</span></p>
-  </div>
-  <div class="d-flex gap-2">
-    <a routerLink="/suppliers" class="btn btn-outline-secondary btn-sm"><i class="fa fa-arrow-left"></i> Back</a>
-    <button class="btn btn-outline-success btn-sm" (click)="exportExcel()" [disabled]="loading || !supplier">
-      <i class="fa fa-file-excel"></i> Export CSV/Excel
+<div class="page-content fade-in lg-page">
+
+  <!-- ══ HERO ═══════════════════════════════════════════════════════════ -->
+  <section class="lg-hero">
+    <div class="lg-hero-top">
+      <a routerLink="/suppliers" class="lg-back" title="Back to suppliers"><i class="fa fa-arrow-left"></i></a>
+      <div class="lg-avatar">{{ getInitials(supplier?.name || '') }}</div>
+      <div class="lg-hero-id">
+        <div class="lg-eyebrow">Supplier ledger</div>
+        <h4>{{ supplier?.name || 'Loading…' }}</h4>
+        <div class="lg-tags" *ngIf="supplier">
+          <span class="lg-tag" *ngIf="supplier.category"><i class="fa fa-tag"></i>{{ supplier.category }}</span>
+          <span class="lg-tag" [class.on]="supplier.isActive"><i class="fa fa-circle"></i>{{ supplier.isActive ? 'Active' : 'Inactive' }}</span>
+          <span class="lg-tag" *ngIf="summary?.orders"><i class="fa fa-file-invoice"></i>{{ summary.orders }} LPO{{ summary.orders === 1 ? '' : 's' }}</span>
+        </div>
+      </div>
+      <div class="lg-actions">
+        <button class="lg-btn" (click)="previewPdf()" [disabled]="loading || !supplier || previewing">
+          <span *ngIf="previewing" class="spinner-border spinner-border-sm"></span>
+          <i *ngIf="!previewing" class="fa fa-eye"></i> Preview
+        </button>
+        <button class="lg-btn" (click)="downloadPdf()" [disabled]="loading || !supplier"><i class="fa fa-file-pdf"></i> PDF</button>
+        <button class="lg-btn" (click)="exportExcel()" [disabled]="loading || !supplier"><i class="fa fa-file-excel"></i> Excel</button>
+      </div>
+    </div>
+
+    <div class="lg-contacts" *ngIf="supplier">
+      <a *ngIf="supplier.phone" [href]="telHref(supplier.phone)"><i class="fa fa-phone"></i>{{ supplier.phone }}</a>
+      <a *ngIf="supplier.email" [href]="'mailto:' + supplier.email"><i class="fa fa-envelope"></i>{{ supplier.email }}</a>
+      <span *ngIf="supplier.taxNumber"><i class="fa fa-id-card"></i>TIN {{ supplier.taxNumber }}</span>
+      <span *ngIf="supplier.bankDetails"><i class="fa fa-building-columns"></i>{{ supplier.bankDetails }}</span>
+      <span *ngIf="plain(supplier.address)"><i class="fa fa-location-dot"></i>{{ plain(supplier.address) }}</span>
+    </div>
+  </section>
+
+  <!-- ══ FILTER BAR ═════════════════════════════════════════════════════ -->
+  <div class="lg-filterbar">
+    <div class="lg-seg">
+      <button [class.on]="period==='all'" (click)="setPeriod('all')">All time</button>
+      <button [class.on]="period==='year'" (click)="setPeriod('year')">This year</button>
+      <button [class.on]="period==='3m'" (click)="setPeriod('3m')">3 months</button>
+      <button [class.on]="period==='month'" (click)="setPeriod('month')">This month</button>
+      <button [class.on]="period==='custom'" (click)="setPeriod('custom')">Custom</button>
+    </div>
+    <button class="lg-filter-toggle" [class.on]="showFilters || activeFilterCount" (click)="showFilters = !showFilters">
+      <i class="fa fa-sliders"></i> Filters <b *ngIf="activeFilterCount">{{ activeFilterCount }}</b>
     </button>
-    <button class="btn btn-outline-danger btn-sm" (click)="downloadPdf()" [disabled]="loading || !supplier">
-      <i class="fa fa-file-pdf"></i> Export PDF
-    </button>
+    <span class="lg-filter-label" *ngIf="filterLabel">{{ filterLabel }}
+      <button (click)="clearFilters()" title="Clear filters"><i class="fa fa-times"></i></button>
+    </span>
   </div>
-</div>
 
-<!-- Supplier details -->
-<div class="card p-3 mb-3" *ngIf="supplier">
-  <div class="row">
-    <div class="col-md-3 mb-2"><span class="text-muted text-small">Contact</span><br>{{ supplier.email || '—' }}</div>
-    <div class="col-md-3 mb-2"><span class="text-muted text-small">Phone</span><br>{{ supplier.phone || '—' }}</div>
-    <div class="col-md-3 mb-2"><span class="text-muted text-small">Category</span><br>{{ supplier.category || '—' }}</div>
-    <div class="col-md-3 mb-2"><span class="text-muted text-small">Tax No.</span><br>{{ supplier.taxNumber || '—' }}</div>
-    <div class="col-12" *ngIf="supplier.address"><span class="text-muted text-small">Address</span><br>{{ supplier.address }}</div>
+  <div class="lg-filters" *ngIf="showFilters">
+    <div class="lg-f">
+      <label>Project</label>
+      <app-searchable-select [options]="projectOptions" [ngModel]="projectId" (valueChange)="onProjectFilterChange($event)"
+        placeholder="All projects" searchPlaceholder="Search by code or name..." [clearable]="true"></app-searchable-select>
+    </div>
+    <div class="lg-f">
+      <label>Product</label>
+      <app-searchable-select [options]="productOptions" [ngModel]="productId" (valueChange)="onProductFilterChange($event)"
+        placeholder="All products" searchPlaceholder="Search products..." [clearable]="true"></app-searchable-select>
+    </div>
+    <div class="lg-f sm">
+      <label>From</label>
+      <input type="date" class="form-control" [(ngModel)]="startDate" (change)="onDateChange()">
+    </div>
+    <div class="lg-f sm">
+      <label>To</label>
+      <input type="date" class="form-control" [(ngModel)]="endDate" (change)="onDateChange()">
+    </div>
+    <button class="btn btn-light lg-f-reset" (click)="clearFilters()"><i class="fa fa-rotate-left me-1"></i>Reset</button>
   </div>
-</div>
 
-<!-- Filters -->
-<div class="card p-3 mb-3">
-  <div class="row align-items-end">
-    <div class="col-md-3 mb-2">
-      <label class="form-label text-small">Project</label>
-      <app-searchable-select
-        [options]="projectOptions"
-        [ngModel]="projectId"
-        (valueChange)="onProjectFilterChange($event)"
-        placeholder="All Projects"
-        searchPlaceholder="Search by code or name..."
-        [clearable]="true">
-      </app-searchable-select>
-    </div>
-    <div class="col-md-3 mb-2">
-      <label class="form-label text-small">Product</label>
-      <app-searchable-select
-        [options]="productOptions"
-        [ngModel]="productId"
-        (valueChange)="onProductFilterChange($event)"
-        placeholder="All Products"
-        searchPlaceholder="Search products..."
-        [clearable]="true">
-      </app-searchable-select>
-    </div>
-    <div class="col-md-2 mb-2">
-      <label class="form-label text-small">From</label>
-      <input type="date" class="form-control form-control-sm" [(ngModel)]="startDate">
-    </div>
-    <div class="col-md-2 mb-2">
-      <label class="form-label text-small">To</label>
-      <input type="date" class="form-control form-control-sm" [(ngModel)]="endDate">
-    </div>
-    <div class="col-md-2 mb-2 d-flex gap-2">
-      <button class="btn btn-primary btn-sm flex-1" (click)="applyFilters()">Apply</button>
-      <button class="btn btn-outline-secondary btn-sm" (click)="clearFilters()"><i class="fa fa-times"></i></button>
-    </div>
+  <!-- ══ LOADING ════════════════════════════════════════════════════════ -->
+  <div *ngIf="loading" class="lg-kpis">
+    <div class="lg-kpi lg-skel" *ngFor="let x of [1,2,3,4]"><div class="sk w40"></div><div class="sk w70 big"></div><div class="sk w50"></div></div>
   </div>
-</div>
 
-<div *ngIf="loading" class="text-center py-5"><div class="spinner-border"></div></div>
-
-<ng-container *ngIf="!loading && summary">
-  <!-- Summary cards -->
-  <div class="row mb-3">
-    <div class="col-md-3 col-6 mb-2">
-      <div class="card p-3 text-center">
-        <div class="fs-5 fw-bold">{{ formatCurrency(summary.totalSupplied) }}</div>
-        <div class="text-muted text-small">Total Supplied (TZS)</div>
+  <ng-container *ngIf="!loading && summary">
+    <!-- ══ KPIs ═══════════════════════════════════════════════════════════ -->
+    <div class="lg-kpis">
+      <div class="lg-kpi blue">
+        <div class="lg-kpi-ic"><i class="fa fa-boxes-stacked"></i></div>
+        <span class="lg-kpi-lbl">Supplied</span>
+        <span class="lg-kpi-val">{{ formatCurrency(summary.totalSupplied) }}</span>
+        <span class="lg-kpi-sub">TZS · priced LPO items</span>
+      </div>
+      <div class="lg-kpi violet">
+        <div class="lg-kpi-ic"><i class="fa fa-file-invoice-dollar"></i></div>
+        <span class="lg-kpi-lbl">Invoiced</span>
+        <span class="lg-kpi-val">{{ formatCurrency(summary.totalInvoiced) }}</span>
+        <span class="lg-kpi-sub">{{ invoices.length }} invoice{{ invoices.length === 1 ? '' : 's' }}</span>
+      </div>
+      <div class="lg-kpi green">
+        <div class="lg-kpi-ic"><i class="fa fa-circle-check"></i></div>
+        <span class="lg-kpi-lbl">Paid</span>
+        <span class="lg-kpi-val">{{ formatCurrency(summary.totalPaid) }}</span>
+        <div class="lg-bar"><span [style.width.%]="paidPct"></span></div>
+        <span class="lg-kpi-sub">{{ paidPct }}% of invoiced</span>
+      </div>
+      <div class="lg-kpi" [ngClass]="summary.balance > 0.009 ? 'red' : 'teal'" (click)="tab='owe'" role="button" title="See what we owe">
+        <div class="lg-kpi-ic"><i class="fa" [ngClass]="summary.balance > 0.009 ? 'fa-hand-holding-dollar' : 'fa-thumbs-up'"></i></div>
+        <span class="lg-kpi-lbl">We owe</span>
+        <span class="lg-kpi-val">{{ formatCurrency(summary.balance) }}</span>
+        <span class="lg-kpi-sub">
+          <ng-container *ngIf="summary.balance > 0.009; else settled">
+            {{ getOutstandingInvoices().length }} unpaid<ng-container *ngIf="summary.overdue"> · <b>{{ summary.overdue }} overdue</b></ng-container>
+          </ng-container>
+          <ng-template #settled>All settled</ng-template>
+        </span>
       </div>
     </div>
-    <div class="col-md-3 col-6 mb-2">
-      <div class="card p-3 text-center">
-        <div class="fs-5 fw-bold">{{ formatCurrency(summary.totalInvoiced) }}</div>
-        <div class="text-muted text-small">Total Invoiced (TZS)</div>
-      </div>
-    </div>
-    <div class="col-md-3 col-6 mb-2">
-      <div class="card p-3 text-center">
-        <div class="fs-5 fw-bold text-success">{{ formatCurrency(summary.totalPaid) }}</div>
-        <div class="text-muted text-small">Total Paid (TZS)</div>
-      </div>
-    </div>
-    <div class="col-md-3 col-6 mb-2">
-      <div class="card p-3 text-center">
-        <div class="fs-5 fw-bold" [class.text-danger]="summary.balance > 0">{{ formatCurrency(summary.balance) }}</div>
-        <div class="text-muted text-small">Balance Owed (TZS)</div>
-      </div>
-    </div>
-  </div>
-  <p class="text-muted text-small mb-3">
-    <i class="fa fa-info-circle"></i>
-    <strong>Balance Owed</strong> = what <strong>we still owe this supplier</strong> (Total Invoiced − Total Paid) —
-    money already billed to us that hasn't been paid out yet. See exactly which delivered items make up that debt below.
-  </p>
 
-  <!-- What We Owe — unpaid/partially-paid invoices, broken down to the items that were actually delivered under them -->
-  <div class="card mb-3" *ngIf="getOutstandingInvoices().length > 0">
-    <div class="card-header bg-light">
-      <h5 class="card-title mb-0 text-danger"><i class="fa fa-exclamation-circle"></i> What We Owe — Outstanding Balance</h5>
-    </div>
-    <div class="card-body p-0">
-      <div *ngFor="let inv of getOutstandingInvoices()" class="border-bottom p-3">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-          <div>
-            <div style="font-weight:600">Invoice {{ inv.invoiceNo }} <span class="text-muted text-small">— {{ fmtDate(inv.date) }}</span></div>
-            <div class="text-muted text-small">{{ inv.project?.name || 'General' }} <span *ngIf="inv.description"> — {{ inv.description }}</span></div>
-          </div>
-          <div class="text-end">
-            <div class="text-danger fw-bold">{{ formatCurrency(inv.balance) }} TZS owed</div>
-            <div class="text-muted text-small">of {{ formatCurrency(inv.amount) }} invoiced, {{ formatCurrency(inv.paid) }} paid</div>
+    <!-- ══ INSIGHTS ═══════════════════════════════════════════════════════ -->
+    <div class="lg-insights">
+      <div class="lg-card lg-chart-card">
+        <div class="lg-card-head">
+          <h6><i class="fa fa-chart-column"></i> Invoiced vs paid</h6>
+          <div class="lg-legend"><span class="i"></span>Invoiced <span class="p"></span>Paid</div>
+        </div>
+        <div class="lg-chart" *ngIf="statement.length; else noChart">
+          <div class="lg-col" *ngFor="let m of months" (mouseenter)="hoverMonth=m.key" (mouseleave)="hoverMonth=null" [class.hover]="hoverMonth===m.key">
+            <div class="lg-tip" *ngIf="hoverMonth===m.key">
+              <b>{{ m.label }} {{ m.key.slice(0,4) }}</b>
+              <div><span class="i"></span>{{ formatCurrency(m.invoiced) }}</div>
+              <div><span class="p"></span>{{ formatCurrency(m.paid) }}</div>
+            </div>
+            <div class="lg-bars">
+              <span class="i" [style.height.%]="barH(m.invoiced)"></span>
+              <span class="p" [style.height.%]="barH(m.paid)"></span>
+            </div>
+            <small>{{ m.label }}</small>
           </div>
         </div>
+        <ng-template #noChart><div class="lg-empty-sm"><i class="fa fa-chart-column"></i>No invoices or payments in this period</div></ng-template>
+      </div>
 
-        <!-- Items this invoice's balance is for (matched via the LPO it was raised against) -->
-        <div class="mt-2" *ngIf="getItemsForInvoice(inv).length > 0">
-          <table class="table table-sm mb-0" style="font-size:12px">
+      <div class="lg-card">
+        <div class="lg-card-head"><h6><i class="fa fa-ranking-star"></i> Top products</h6></div>
+        <div class="lg-rank" *ngIf="topProducts.length; else noProd">
+          <div class="lg-rank-row" *ngFor="let p of topProducts; let i = index">
+            <span class="lg-rank-no">{{ i + 1 }}</span>
+            <div class="lg-rank-main">
+              <div class="lg-rank-top"><b [title]="p.name">{{ p.name }}</b><span>{{ compact(p.amount) }}</span></div>
+              <div class="lg-rank-bar"><span [style.width.%]="pctOf(p.amount, topProducts[0].amount)"></span></div>
+              <small>{{ p.qty | number }} {{ p.unit }}</small>
+            </div>
+          </div>
+        </div>
+        <ng-template #noProd><div class="lg-empty-sm"><i class="fa fa-box-open"></i>No priced deliveries yet</div></ng-template>
+      </div>
+
+      <div class="lg-card">
+        <div class="lg-card-head"><h6><i class="fa fa-diagram-project"></i> By project</h6></div>
+        <div class="lg-proj" *ngIf="byProject.length; else noProj">
+          <div class="lg-proj-row" *ngFor="let p of byProject">
+            <div class="lg-rank-top"><b [title]="p.name">{{ p.name }}</b><span>{{ compact(p.invoiced) }}</span></div>
+            <div class="lg-stack" [title]="'Paid ' + formatCurrency(p.paid) + ' · Owed ' + formatCurrency(p.balance)">
+              <span class="p" [style.width.%]="pctOf(p.paid, p.invoiced)"></span>
+            </div>
+            <small><span class="text-success">{{ compact(p.paid) }} paid</span><span *ngIf="p.balance > 0.009" class="text-danger"> · {{ compact(p.balance) }} owed</span></small>
+          </div>
+        </div>
+        <ng-template #noProj><div class="lg-empty-sm"><i class="fa fa-folder-open"></i>No invoices yet</div></ng-template>
+      </div>
+    </div>
+
+    <!-- ══ TABS ═══════════════════════════════════════════════════════════ -->
+    <div class="lg-card lg-main">
+      <div class="lg-tabs">
+        <button [class.on]="tab==='statement'" (click)="tab='statement'"><i class="fa fa-book-open"></i> Statement <b>{{ statement.length }}</b></button>
+        <button [class.on]="tab==='owe'" (click)="tab='owe'" [class.alert]="getOutstandingInvoices().length">
+          <i class="fa fa-hand-holding-dollar"></i> What we owe <b>{{ getOutstandingInvoices().length }}</b>
+        </button>
+        <button [class.on]="tab==='items'" (click)="tab='items'"><i class="fa fa-boxes-stacked"></i> Items supplied <b>{{ items.length }}</b></button>
+        <button [class.on]="tab==='invoices'" (click)="tab='invoices'"><i class="fa fa-receipt"></i> Invoices <b>{{ invoices.length }}</b></button>
+      </div>
+
+      <!-- STATEMENT -->
+      <div *ngIf="tab==='statement'" class="lg-pane">
+        <p class="lg-hint"><i class="fa fa-circle-info"></i> Every invoice (billed to us) and payment (paid by us) in date order — the balance column is what we owed the supplier after each entry.</p>
+        <div class="table-responsive" *ngIf="statement.length; else emptyStatement">
+          <table class="table lg-table mb-0">
             <thead>
-              <tr class="text-muted">
-                <th>Item</th>
-                <th>Qty</th>
-                <th class="text-end">Amount</th>
+              <tr><th>Date</th><th>Entry</th><th>Details</th><th class="text-end">Billed</th><th class="text-end">Paid</th><th class="text-end">Balance</th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let l of statementDesc" (click)="openInvoice(l.invoiceId)" class="clickable">
+                <td class="text-nowrap small">{{ fmtDate(l.date) }}</td>
+                <td>
+                  <span class="lg-kind" [ngClass]="l.kind"><i class="fa" [ngClass]="l.kind==='invoice' ? 'fa-file-invoice' : 'fa-money-bill-wave'"></i>{{ l.kind === 'invoice' ? 'Invoice' : 'Payment' }}</span>
+                  <div class="small text-muted mt-1">{{ l.ref }}</div>
+                </td>
+                <td class="small"><div>{{ l.detail }}</div><div class="text-muted">{{ l.project }}</div></td>
+                <td class="text-end">{{ l.debit ? formatCurrency(l.debit) : '' }}</td>
+                <td class="text-end text-success">{{ l.credit ? formatCurrency(l.credit) : '' }}</td>
+                <td class="text-end fw-bold" [class.text-danger]="l.balance > 0.009">{{ formatCurrency(l.balance) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3" class="text-end">Closing balance</td>
+                <td class="text-end">{{ formatCurrency(summary.totalInvoiced) }}</td>
+                <td class="text-end text-success">{{ formatCurrency(summary.totalPaid) }}</td>
+                <td class="text-end" [class.text-danger]="summary.balance > 0.009">{{ formatCurrency(summary.balance) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <ng-template #emptyStatement><div class="lg-empty"><i class="fa fa-book-open"></i><div>No invoices or payments for these filters.</div></div></ng-template>
+      </div>
+
+      <!-- WHAT WE OWE -->
+      <div *ngIf="tab==='owe'" class="lg-pane">
+        <div class="lg-owe-banner" *ngIf="getOutstandingInvoices().length; else noDebt">
+          <div><span>Outstanding</span><b>TZS {{ formatCurrency(outstandingTotal) }}</b></div>
+          <div><span>Unpaid invoices</span><b>{{ getOutstandingInvoices().length }}</b></div>
+          <div *ngIf="summary.overdue" class="late"><span>Overdue</span><b>{{ summary.overdue }}</b></div>
+        </div>
+        <ng-template #noDebt>
+          <div class="lg-empty ok"><i class="fa fa-circle-check"></i><div><b>Nothing owed.</b> Every invoice from this supplier is fully paid.</div></div>
+        </ng-template>
+
+        <div class="lg-owe" *ngFor="let inv of getOutstandingInvoices()" [class.late]="dueInfo(inv).cls==='late'">
+          <div class="lg-owe-head">
+            <div>
+              <div class="lg-owe-title">Invoice {{ inv.invoiceNo }} <span class="lg-due" [ngClass]="dueInfo(inv).cls">{{ dueInfo(inv).label }}</span></div>
+              <div class="small text-muted">{{ fmtDate(inv.date) }} · {{ inv.project?.name || 'General' }}<span *ngIf="inv.description"> · {{ inv.description }}</span></div>
+            </div>
+            <div class="text-end">
+              <div class="lg-owe-amt">TZS {{ formatCurrency(inv.balance) }}</div>
+              <div class="small text-muted">of {{ formatCurrency(inv.amount) }} · {{ formatCurrency(inv.paid) }} paid</div>
+            </div>
+          </div>
+          <div class="lg-owe-bar"><span [style.width.%]="invPaidPct(inv)"></span></div>
+          <div class="lg-owe-items" *ngIf="getItemsForInvoice(inv).length">
+            <span class="lg-chip" *ngFor="let it of getItemsForInvoice(inv)">{{ it.product?.name || it.description }} · {{ it.quantity }} {{ it.unit }}</span>
+          </div>
+          <div class="small text-muted mt-2" *ngIf="!getItemsForInvoice(inv).length">Raised without an LPO — no delivered-item breakdown.</div>
+          <button class="lg-link" (click)="openInvoice(inv.id)">View invoice & payments <i class="fa fa-arrow-right"></i></button>
+        </div>
+      </div>
+
+      <!-- ITEMS -->
+      <div *ngIf="tab==='items'" class="lg-pane">
+        <div class="lg-pane-tools">
+          <div class="lg-search">
+            <i class="fa fa-search"></i>
+            <input type="text" placeholder="Search product, LPO, project…" [(ngModel)]="itemSearch">
+          </div>
+          <span class="small text-muted">{{ filteredItems.length }} line(s) · <b>TZS {{ formatCurrency(filteredItemsTotal) }}</b></span>
+        </div>
+        <div class="table-responsive" *ngIf="filteredItems.length; else emptyItems">
+          <table class="table lg-table mb-0">
+            <thead>
+              <tr>
+                <th class="sortable" (click)="sortItems('date')">Date <i class="fa" *ngIf="itemSort.key==='date'" [ngClass]="itemSort.dir===1 ? 'fa-caret-up' : 'fa-caret-down'"></i></th>
+                <th>LPO</th>
+                <th class="sortable" (click)="sortItems('product')">Product <i class="fa" *ngIf="itemSort.key==='product'" [ngClass]="itemSort.dir===1 ? 'fa-caret-up' : 'fa-caret-down'"></i></th>
+                <th class="text-end sortable" (click)="sortItems('qty')">Qty <i class="fa" *ngIf="itemSort.key==='qty'" [ngClass]="itemSort.dir===1 ? 'fa-caret-up' : 'fa-caret-down'"></i></th>
+                <th class="text-end">Unit price</th>
+                <th class="text-end sortable" (click)="sortItems('amount')">Amount <i class="fa" *ngIf="itemSort.key==='amount'" [ngClass]="itemSort.dir===1 ? 'fa-caret-up' : 'fa-caret-down'"></i></th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let it of getItemsForInvoice(inv)">
-                <td>{{ it.product?.name || it.description }}</td>
-                <td>{{ it.quantity }} {{ it.unit }}</td>
-                <td class="text-end">{{ formatCurrency(it.amount) }}</td>
+              <tr *ngFor="let i of filteredItems">
+                <td class="text-nowrap small">{{ fmtDate(i.date) }}</td>
+                <td><div class="fw-semibold small">{{ i.lpoNo }}</div><div class="small text-muted">{{ i.project?.name || '—' }}</div></td>
+                <td>
+                  <div class="fw-semibold">{{ i.product?.name || i.description }}</div>
+                  <div class="small text-muted" *ngIf="i.product?.name && i.description && i.description !== i.product?.name">{{ i.description }}</div>
+                </td>
+                <td class="text-end text-nowrap">
+                  {{ i.quantity | number }} {{ i.unit }}
+                  <div class="small" *ngIf="+i.quantityReceived !== +i.quantity" [class.text-warning]="+i.quantityReceived > 0" [class.text-muted]="!(+i.quantityReceived > 0)">recv {{ i.quantityReceived | number }}</div>
+                </td>
+                <td class="text-end">{{ i.priced === false ? '—' : formatCurrency(i.unitPrice) }}</td>
+                <td class="text-end fw-semibold">
+                  <ng-container *ngIf="i.priced !== false; else atSend">{{ formatCurrency(i.amount) }}</ng-container>
+                  <ng-template #atSend><span class="lg-pending">priced when sent</span></ng-template>
+                </td>
+                <td><span class="lg-status" [ngClass]="lpoStatusCls(i.status)">{{ i.status | titlecase }}</span></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="text-muted text-small mt-2" *ngIf="getItemsForInvoice(inv).length === 0">
-          Raised independently of an LPO — no delivered-item breakdown available for this invoice.
+        <ng-template #emptyItems><div class="lg-empty"><i class="fa fa-box-open"></i><div>No items match.</div></div></ng-template>
+      </div>
+
+      <!-- INVOICES -->
+      <div *ngIf="tab==='invoices'" class="lg-pane">
+        <div *ngIf="invoices.length; else emptyInv">
+          <div class="lg-inv" *ngFor="let inv of invoices" [id]="'inv-' + inv.id" [class.open]="expanded.has(inv.id)">
+            <button class="lg-inv-head" (click)="toggle(inv.id)">
+              <i class="fa fa-chevron-right lg-caret"></i>
+              <div class="lg-inv-id">
+                <b>{{ inv.invoiceNo }}</b>
+                <small>{{ fmtDate(inv.date) }} · {{ inv.project?.name || 'General' }}</small>
+              </div>
+              <span class="lg-status" [ngClass]="statusCls(inv.status)">{{ inv.status }}</span>
+              <div class="lg-inv-prog">
+                <div class="lg-owe-bar"><span [style.width.%]="invPaidPct(inv)"></span></div>
+                <small>{{ invPaidPct(inv) }}% paid</small>
+              </div>
+              <div class="lg-inv-amt">
+                <b>{{ formatCurrency(inv.amount) }}</b>
+                <small [class.text-danger]="inv.balance > 0.009" [class.text-success]="!(inv.balance > 0.009)">{{ inv.balance > 0.009 ? formatCurrency(inv.balance) + ' owed' : 'settled' }}</small>
+              </div>
+            </button>
+            <div class="lg-inv-body" *ngIf="expanded.has(inv.id)">
+              <div class="small text-muted mb-2" *ngIf="inv.description">{{ inv.description }}<span *ngIf="inv.dueDate"> · due {{ fmtDate(inv.dueDate) }}</span></div>
+              <div class="lg-timeline" *ngIf="inv.paymentHistory?.length; else noPay">
+                <div class="lg-tl" *ngFor="let p of inv.paymentHistory">
+                  <span class="lg-tl-dot"></span>
+                  <div class="lg-tl-main">
+                    <b class="text-success">TZS {{ formatCurrency(p.amount) }}</b>
+                    <span class="small text-muted"> · {{ fmtDate(p.date) }}<span *ngIf="p.method"> · {{ p.method }}</span><span *ngIf="p.reference"> · ref {{ p.reference }}</span></span>
+                    <div class="small" *ngIf="p.notes">{{ p.notes }}</div>
+                  </div>
+                </div>
+              </div>
+              <ng-template #noPay><div class="small text-muted"><i class="fa fa-hourglass-half me-1"></i>No payments recorded yet.</div></ng-template>
+            </div>
+          </div>
         </div>
+        <ng-template #emptyInv><div class="lg-empty"><i class="fa fa-receipt"></i><div>No invoices for these filters.</div></div></ng-template>
       </div>
     </div>
-  </div>
-
-  <!-- Items Supplied -->
-  <div class="card mb-3">
-    <div class="card-header"><h5 class="card-title mb-0">Items Supplied</h5></div>
-    <div class="table-responsive">
-      <table class="table mb-0">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>LPO No</th>
-            <th>Project</th>
-            <th>Product / Description</th>
-            <th>Qty</th>
-            <th>Unit Price</th>
-            <th>Amount</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="items.length === 0">
-            <td colspan="8" class="text-center text-muted py-4">No items supplied match these filters.</td>
-          </tr>
-          <tr *ngFor="let i of items">
-            <td class="text-nowrap">{{ fmtDate(i.date) }}</td>
-            <td>{{ i.lpoNo }}</td>
-            <td>{{ i.project?.name || '—' }}</td>
-            <td>
-              <div style="font-weight:500">{{ i.product?.name || i.description }}</div>
-              <div class="text-muted text-small" *ngIf="i.product?.name && i.description">{{ i.description }}</div>
-            </td>
-            <td>{{ i.quantity }} {{ i.unit }} <span class="text-muted text-small" *ngIf="i.quantityReceived != i.quantity">(recv: {{ i.quantityReceived }})</span></td>
-            <td>{{ formatCurrency(i.unitPrice) }}</td>
-            <td>{{ formatCurrency(i.amount) }}</td>
-            <td><span class="badge bg-secondary">{{ i.status }}</span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Invoices & Payments -->
-  <div class="card">
-    <div class="card-header"><h5 class="card-title mb-0">Invoices &amp; Payment Record</h5></div>
-    <div class="table-responsive">
-      <table class="table mb-0">
-        <thead>
-          <tr>
-            <th>Invoice No</th>
-            <th>Date</th>
-            <th>Project</th>
-            <th>Status</th>
-            <th>Amount</th>
-            <th>Paid</th>
-            <th>Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="invoices.length === 0">
-            <td colspan="7" class="text-center text-muted py-4">No invoices match these filters.</td>
-          </tr>
-          <ng-container *ngFor="let inv of invoices">
-            <tr>
-              <td>{{ inv.invoiceNo }}</td>
-              <td class="text-nowrap">{{ fmtDate(inv.date) }}</td>
-              <td>{{ inv.project?.name || '—' }}</td>
-              <td><span class="badge" [ngClass]="getInvoiceStatusClass(inv.status)">{{ inv.status }}</span></td>
-              <td>{{ formatCurrency(inv.amount) }}</td>
-              <td class="text-success">{{ formatCurrency(inv.paid) }}</td>
-              <td [class.text-danger]="inv.balance > 0">{{ formatCurrency(inv.balance) }}</td>
-            </tr>
-            <tr *ngFor="let p of inv.paymentHistory" class="text-muted" style="font-size:12px">
-              <td></td>
-              <td colspan="2">↳ Paid {{ fmtDate(p.date) }}</td>
-              <td colspan="2">{{ p.notes || '' }}</td>
-              <td colspan="2" class="text-success">{{ formatCurrency(p.amount) }}</td>
-            </tr>
-          </ng-container>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</ng-container>
+  </ng-container>
+</div>

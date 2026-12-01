@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, ActivatedRoute, Router } from '@angular/router';
 import {
@@ -18,7 +18,7 @@ import { AuthService } from '../../../core/services/auth.service';
   templateUrl: './project-detail.component.html',
   styleUrls: ['./project-detail.component.css'],
 })
-export class ProjectDetailComponent implements OnInit {
+export class ProjectDetailComponent implements OnInit, OnDestroy {
   project: Project | undefined;
   projectId = '';
 
@@ -54,12 +54,23 @@ export class ProjectDetailComponent implements OnInit {
       this.projectSvs.getOne(id).subscribe({
         next: (res: any) => {
           this.project = res?.data?.project;
+          // Ruhusa za mtumiaji ndani ya project hii (grant/deny binafsi za project)
+          if (res?.data?.permissions) this.auth.setProjectScope(id, res.data.permissions);
           
         },
         error: (err) => console.error(err),
       });
     });
 
+  }
+
+  ngOnDestroy(): void {
+    if (this.projectId) this.auth.clearProjectScope(this.projectId);
+  }
+
+  /** Project ambayo mtumiaji anaiona kwa muhtasari tu (hana project:view_details) */
+  get restrictedProject(): any {
+    return (this.project as any)?.restricted ? this.project : null;
   }
 
   getStatusClass(s: string): string {

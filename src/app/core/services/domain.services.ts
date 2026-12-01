@@ -17,6 +17,10 @@ export class ProjectService extends ApiService {
   getOne(id: string) {
     return this.get<any>(`/projects/${id}`);
   }
+  /** Muhtasari kamili wa mradi (Overview) — taarifa zote muhimu kwa mtazamo mmoja */
+  getSummary(id: string) {
+    return this.get<any>(`/projects/${id}/summary`);
+  }
   getOverview(id: string) {
     return this.get<any>(`/projects/${id}/overview`);
   }
@@ -127,6 +131,10 @@ export class ProjectService extends ApiService {
   }
   sendLpo(pid: string, id: string, data: any) {
     return this.post<any>(`/projects/${pid}/lpos/${id}/send`, data);
+  }
+  /** Enter / correct supplier unit prices ({ prices: {itemId: price}, taxRate }) */
+  updateLpoPrices(pid: string, id: string, data: any) {
+    return this.put<any>(`/projects/${pid}/lpos/${id}/prices`, data);
   }
   receiveLpo(pid: string, id: string, data: any) {
     return this.post<any>(`/projects/${pid}/lpos/${id}/receive`, data);
@@ -326,6 +334,51 @@ export class FinanceService extends ApiService {
   getSiteFundSummary(pid: string, params?: any) {
     return this.get<any>(`/projects/${pid}/site-fund/summary`, params);
   }
+
+  // ── Site Fund: maombi ya ruhusa ya matumizi ──
+  listSiteFundRequests(pid: string, params?: any) {
+    return this.get<any>(`/projects/${pid}/site-fund/requests`, params);
+  }
+  getSiteFundAuthorization(pid: string, params?: any) {
+    return this.get<any>(`/projects/${pid}/site-fund/authorization`, params);
+  }
+  createSiteFundRequest(pid: string, data: any) {
+    return this.post<any>(`/projects/${pid}/site-fund/requests`, data);
+  }
+  approveSiteFundRequest(pid: string, id: string, comment?: string) {
+    return this.post<any>(`/projects/${pid}/site-fund/requests/${id}/approve`, { comment });
+  }
+  rejectSiteFundRequest(pid: string, id: string, comment: string) {
+    return this.post<any>(`/projects/${pid}/site-fund/requests/${id}/reject`, { comment });
+  }
+  getSiteFundRequest(pid: string, id: string) {
+    return this.get<any>(`/projects/${pid}/site-fund/requests/${id}`);
+  }
+  cancelSiteFundRequest(pid: string, id: string) {
+    return this.post<any>(`/projects/${pid}/site-fund/requests/${id}/cancel`, {});
+  }
+
+  // ── Other payments (vibali, ada, umeme/maji, consultant, pango...) ──
+  getOtherPayments(pid: string, params?: any) {
+    return this.get<any>(`/projects/${pid}/finance/other-payments`, params);
+  }
+  getOtherPaymentCategories() {
+    return this.get<any>('/finance/other-payment-categories');
+  }
+  createOtherPayment(pid: string, data: any) {
+    return this.post<any>(`/projects/${pid}/finance/other-payments`, data);
+  }
+  updateOtherPayment(pid: string, id: string, data: any) {
+    return this.put<any>(`/projects/${pid}/finance/other-payments/${id}`, data);
+  }
+  deleteOtherPayment(pid: string, id: string) {
+    return this.remove<any>(`/projects/${pid}/finance/other-payments/${id}`);
+  }
+
+  // ── Historia ya malipo yote ya invoices (project) ──
+  getAllInvoicePayments(pid: string, params?: any) {
+    return this.get<any>(`/projects/${pid}/finance/invoice-payments`, params);
+  }
   upsertBudget(pid: string, data: any) {
     return this.post<any>(`/projects/${pid}/finance/budget`, data);
   }
@@ -365,6 +418,23 @@ export class FinanceService extends ApiService {
     return this.remove<any>(`/projects/${pid}/finance/payments/${paymentId}`);
   }
 
+  // ── Payment fingerprints (recipient verification) ──
+  capturePaymentFingerprint(pid: string, paymentId: string, data: FormData) {
+    return this.upload<any>(`/projects/${pid}/finance/payments/${paymentId}/fingerprint`, data);
+  }
+  getPaymentFingerprints(pid: string, paymentId: string) {
+    return this.get<any>(`/projects/${pid}/finance/payments/${paymentId}/fingerprints`);
+  }
+  verifyPaymentFingerprint(pid: string, paymentId: string, data: FormData) {
+    return this.upload<any>(`/projects/${pid}/finance/payments/${paymentId}/fingerprints/verify`, data);
+  }
+  decidePaymentFingerprint(pid: string, paymentId: string, fingerprintId: string, matched: boolean, notes?: string) {
+    return this.put<any>(`/projects/${pid}/finance/payments/${paymentId}/fingerprints/${fingerprintId}/decision`, { matched, notes });
+  }
+  paymentFingerprintImageUrl(pid: string, paymentId: string, fingerprintId: string, token: string | null) {
+    return `${this.base}/projects/${pid}/finance/payments/${paymentId}/fingerprints/${fingerprintId}/image?token=${encodeURIComponent(token || '')}`;
+  }
+
   // ── Invoices ──
   getInvoices(pid: string, params?: any) {
     return this.get<any>(`/projects/${pid}/finance/invoices`, params);
@@ -387,7 +457,7 @@ export class FinanceService extends ApiService {
   recordInvoicePayment(
     pid: string,
     invoiceId: string,
-    data: { amount: number; date: string; notes?: string },
+    data: { amount: number; date: string; notes?: string; method?: string; reference?: string },
   ) {
     return this.post<any>(
       `/projects/${pid}/finance/invoices/${invoiceId}/record-payment`,
@@ -484,6 +554,78 @@ export class FinanceService extends ApiService {
       `/projects/${pid}/finance/funding-sources/${sourceId}`,
     );
   }
+
+  // ── Material Budget ──
+  getMaterialBudget(pid: string) {
+    return this.get<any>(`/projects/${pid}/finance/material-budget`);
+  }
+  /** Every movement of one material: requested → ordered → received → issued (who / when) */
+  getMaterialTransactions(pid: string, productId: string) {
+    return this.get<any>(`/projects/${pid}/finance/material-budget/product/${productId}/transactions`);
+  }
+  saveMaterialBudget(pid: string, data: any) {
+    return this.post<any>(`/projects/${pid}/finance/material-budget`, data);
+  }
+  updateMaterialBudget(pid: string, itemId: string, data: any) {
+    return this.put<any>(`/projects/${pid}/finance/material-budget/${itemId}`, data);
+  }
+  deleteMaterialBudget(pid: string, itemId: string) {
+    return this.remove<any>(`/projects/${pid}/finance/material-budget/${itemId}`);
+  }
+  /** items: [{ productId, description, quantity, unitPrice }] */
+  checkMaterialBudget(pid: string, data: { items: any[]; excludeLpoId?: string }) {
+    return this.post<any>(`/projects/${pid}/finance/material-budget/check`, data);
+  }
+
+  /** Linganisha malipo mapya na budget (activity + project) kabla ya kuhifadhi */
+  checkSpending(
+    pid: string,
+    data: { activityId?: string | null; amount: number; excludePaymentId?: string; excludeExpenseId?: string; excludeInvoiceId?: string; excludeOtherPaymentId?: string },
+  ) {
+    return this.post<any>(`/projects/${pid}/finance/budget/check`, data);
+  }
+
+  // ── IPC — Interim Payment Certificates ──
+  getIpcs(pid: string) {
+    return this.get<any>(`/projects/${pid}/finance/ipcs`);
+  }
+  createIpc(pid: string, data: any) {
+    return this.post<any>(`/projects/${pid}/finance/ipcs`, data);
+  }
+  updateIpc(pid: string, ipcId: string, data: any) {
+    return this.put<any>(`/projects/${pid}/finance/ipcs/${ipcId}`, data);
+  }
+  deleteIpc(pid: string, ipcId: string) {
+    return this.remove<any>(`/projects/${pid}/finance/ipcs/${ipcId}`);
+  }
+  getIpcReceipts(pid: string, ipcId: string) {
+    return this.get<any>(`/projects/${pid}/finance/ipcs/${ipcId}/receipts`);
+  }
+  addIpcReceipt(pid: string, ipcId: string, data: any) {
+    return this.post<any>(`/projects/${pid}/finance/ipcs/${ipcId}/receipts`, data);
+  }
+  deleteIpcReceipt(pid: string, ipcId: string, receiptId: string) {
+    return this.remove<any>(`/projects/${pid}/finance/ipcs/${ipcId}/receipts/${receiptId}`);
+  }
+
+  // ── Job Rates (global) ──
+  getJobRates(params?: any) {
+    return this.get<any>('/job-rates', params);
+  }
+  createJobRate(data: any) {
+    return this.post<any>('/job-rates', data);
+  }
+  updateJobRate(id: string, data: any) {
+    return this.put<any>(`/job-rates/${id}`, data);
+  }
+  deleteJobRate(id: string) {
+    return this.remove<any>(`/job-rates/${id}`);
+  }
+
+  // ── Payment history ya fundi (projects zote, au moja kwa projectId) ──
+  getTechnicianPayments(technicianId: string, params?: any) {
+    return this.get<any>(`/technicians/${technicianId}/payments`, params);
+  }
 }
 
 
@@ -543,6 +685,21 @@ export class LetterService extends ApiService {
   constructor(http: HttpClient) {
     super(http);
   }
+  /** Urgent-letter follow-up: set / extend the due date (any status) */
+  setFollowUp(id: string, dueDate: string | null) {
+    return this.put<any>(`/letters/${id}/follow-up`, { dueDate });
+  }
+  /** Record the action taken (stops the follow-up alerts) */
+  markActionTaken(id: string, note: string) {
+    return this.post<any>(`/letters/${id}/action-taken`, { note });
+  }
+  reopenFollowUp(id: string, reason?: string) {
+    return this.post<any>(`/letters/${id}/reopen-follow-up`, { reason });
+  }
+  /** Dispatch details recorded after the letter left the office */
+  recordDispatch(id: string, data: { dispatchedAt?: string | null; dispatchMethod?: string; dispatchReceivedBy?: string; dispatchNote?: string }) {
+    return this.put<any>(`/letters/${id}/dispatch`, data);
+  }
 
   // ── Zilizokuwepo tayari (letters-list / letter-detail zinazitegemea) ──
   getAll(params?: any) {
@@ -588,8 +745,20 @@ export class LetterService extends ApiService {
     const path = pid ? `/projects/${pid}/letters/stats` : '/letters/stats';
     return this.get<any>(path);
   }
-  getPreviewUrl(id: string): string {
-    return `${this.base}/letters/${id}/preview`;
+  /**
+   * Letter preview for an <iframe>/new tab (no Authorization header there):
+   * `vt` = the letter's short-lived viewToken from the API; `bust` avoids a
+   * cached copy after edits.
+   */
+  /** people this letter can be forwarded to (only those allowed to sign it) */
+  getSigners(id: string) {
+    return this.get<any>(`/letters/${id}/signers`);
+  }
+  getPreviewUrl(id: string, vt?: string, bust = false): string {
+    const q: string[] = [];
+    if (vt) q.push(`vt=${encodeURIComponent(vt)}`);
+    if (bust) q.push(`t=${Date.now()}`);
+    return `${this.base}/letters/${id}/preview${q.length ? '?' + q.join('&') : ''}`;
   }
   downloadPdf(id: string): Observable<Blob> {
     return this.getBlob(`/letters/${id}/pdf`);
@@ -606,9 +775,10 @@ export class LetterService extends ApiService {
   updateAttachment(id: string, formData: FormData) {
     return this.upload<any>(`/letters/${id}/attachment`, formData);
   }
-  getAttachmentDownloadUrl(id: string, att?: any, index?: number): string {
+  getAttachmentDownloadUrl(id: string, att?: any, index?: number, vt?: string): string {
     let url = `${this.base}/letters/${id}/attachment/file`;
     const params: string[] = [];
+    if (vt) params.push(`vt=${encodeURIComponent(vt)}`);
     if (att && (att.filePath || att.fileName)) {
       params.push(`file=${encodeURIComponent(att.filePath || att.fileName)}`);
     }
@@ -822,7 +992,12 @@ export class SupplierService extends ApiService {
     super(http);
   }
   getAll() {
-    return this.get<any>('/suppliers');
+    // whole directory — the API paginates (20) unless all=1
+    return this.get<any>('/suppliers', { all: 1 });
+  }
+  /** Per-supplier figures: orders, purchased, invoiced, paid, balance, overdue */
+  getStats() {
+    return this.get<any>('/suppliers/stats');
   }
   create(data: any) {
     return this.post<any>('/suppliers', data);

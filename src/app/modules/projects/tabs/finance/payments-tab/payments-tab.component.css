@@ -102,3 +102,18 @@
   cursor: pointer;
 }
 .btn-close-panel:hover { background: #e5e7eb; color: #111827; }
+
+/* ── Payment basis (job / fixed) ── */
+.pay-mode { display: flex; gap: 8px; }
+.pay-mode label { flex: 1; display: flex; align-items: center; gap: 8px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer; margin: 0; }
+.pay-mode label.active { border-color: #1a56db; background: #eff6ff; color: #1a56db; font-weight: 600; }
+.pay-mode label.disabled { opacity: .6; cursor: not-allowed; }
+.pay-mode input { display: none; }
+.job-calc { display: flex; justify-content: space-between; align-items: center; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+.job-calc b { font-size: 15px; }
+
+.my-turn-btn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid #e5e7eb; background: #fff; color: #374151; font-weight: 600; white-space: nowrap; border-radius: 8px; }
+.my-turn-btn:hover { border-color: #f59e0b; color: #b45309; }
+.my-turn-btn.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.my-turn-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ef4444; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.my-turn-btn.on .my-turn-count { background: #fff; color: #b45309; }

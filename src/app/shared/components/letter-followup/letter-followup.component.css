@@ -1,0 +1,31 @@
+:host { display:block; }
+.lf-card { border:1px solid #e2e8f0; border-radius:14px; padding:14px; margin-bottom:12px; background:#fff; }
+.lf-head { display:flex; align-items:center; gap:10px; }
+.lf-ic { width:36px; height:36px; border-radius:11px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#eef2ff; color:#4f46e5; }
+.lf-title { font-weight:800; color:#0f172a; font-size:14px; }
+.lf-sub { font-size:12.5px; color:#475569; }
+.lf-pill { font-size:10.5px; font-weight:800; letter-spacing:.5px; background:#dc2626; color:#fff; border-radius:999px; padding:3px 10px; animation:lf-pulse 1.6s ease-in-out infinite; }
+@keyframes lf-pulse { 50% { box-shadow:0 0 0 5px rgba(220,38,38,.18); } }
+
+.lf-pending { border-color:#fde68a; background:#fffdf5; }
+.lf-pending .lf-ic { background:#fef3c7; color:#b45309; }
+.lf-overdue { border-color:#fecaca; background:#fff5f5; border-left:4px solid #dc2626; }
+.lf-overdue .lf-ic { background:#fee2e2; color:#dc2626; }
+.lf-done { border-color:#bbf7d0; background:#f6fef9; }
+.lf-done .lf-ic { background:#dcfce7; color:#16a34a; }
+.lf-none .lf-ic { background:#fee2e2; color:#dc2626; }
+
+.lf-help { font-size:12px; color:#64748b; margin:10px 0 0; }
+.lf-help i { margin-right:5px; }
+.lf-note { margin-top:10px; font-size:13px; color:#166534; background:#ecfdf5; border-radius:10px; padding:8px 12px; }
+.lf-note i { opacity:.5; margin-right:4px; }
+.lf-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.lf-action { margin-top:10px; }
+.lf-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+.lf-dispatch .lf-ic { background:#e0f2fe; color:#0369a1; }
+.lf-dl { display:grid; grid-template-columns:110px 1fr; gap:4px 10px; margin:10px 0 0; font-size:12.5px; }
+.lf-dl dt { color:#94a3b8; font-weight:600; }
+.lf-dl dd { margin:0; color:#0f172a; }
+.lf-form { margin-top:10px; padding:10px; background:#f8fafc; border-radius:10px; }
+.lf-files { margin-top:12px; padding-top:10px; border-top:1px dashed #e2e8f0; }

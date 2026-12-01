@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../../shared/utils/ckeditor-config';
@@ -7,17 +7,25 @@ import { FinanceService, ProjectService, SupplierService } from '../../../../../
 import { SearchableSelectComponent } from '../../../../../shared/components/searchable-select/searchable-select.component'; // BADILISHA path/jina
 import { AuthService } from '../../../../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { AttachmentsModalComponent } from '../../../../../shared/components/attachments/attachments-modal.component';
+import { AttachmentService } from '../../../../../core/services/attachment.service';
+import { ApprovalProgressComponent } from '../../../../../shared/components/approval-progress/approval-progress.component';
+import { SpendingGuardService } from '../../../../../core/services/spending-guard.service';
 
 @Component({
   selector: 'app-invoices-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, SearchableSelectComponent, CKEditorModule],
+  imports: [ApprovalProgressComponent, CommonModule, FormsModule, ReactiveFormsModule, SearchableSelectComponent, CKEditorModule, AttachmentsModalComponent],
   templateUrl: './invoices-tab.component.html',
   styleUrls: ['./invoices-tab.component.css'],
 })
 export class InvoicesTabComponent implements OnChanges {
   ckeditorConfig = CKEDITOR_CONFIG;
   @Input() projectId!: string;
+  /** true = jedwali lake linafichwa (linaonyeshwa na Ledger); modal zake zinabaki zikifanya kazi. */
+  @Input() embedded = false;
+  /** Hutolewa kila data inapopakiwa upya (Ledger hujisasisha). */
+  @Output() dataChange = new EventEmitter<any[]>();
 
   invoices: any[] = [];
   loading = false;
@@ -47,6 +55,10 @@ export class InvoicesTabComponent implements OnChanges {
   loadingHistory = false;
 
   editingPaymentId: string | null = null;
+
+  // Attachments za malipo ya invoice (bank slip / remittance)
+  paymentAttCounts: Record<string, number> = {};
+  paymentAtt: { id: string; heading: string } | null = null;
   editPaymentForm!: FormGroup;
   savingEditPayment = false;
 
@@ -56,7 +68,20 @@ export class InvoicesTabComponent implements OnChanges {
     private projectSvc: ProjectService,
     private supplierSvc: SupplierService,
     public auth: AuthService,
+    private spendingGuard: SpendingGuardService,
+    private attachmentSvc: AttachmentService,
   ) {}
+
+  setPaymentAttCount(n: number): void {
+    if (this.paymentAtt) this.paymentAttCounts = { ...this.paymentAttCounts, [this.paymentAtt.id]: n };
+  }
+
+  openPaymentAttachments(p: any): void {
+    this.paymentAtt = {
+      id: p.id,
+      heading: `${this.paymentInvoice?.invoiceNo} — ${this.formatCurrency(p.amount)} TZS paid on ${new Date(p.date).toLocaleDateString('en-GB')}`,
+    };
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['projectId'] && this.projectId) {
@@ -105,10 +130,12 @@ export class InvoicesTabComponent implements OnChanges {
 
   load(): void {
     this.loading = true;
-    this.financeSvc.getInvoices(this.projectId).subscribe({
+    // embedded in the ledger (finance report) → full list; standalone → invoices at my step
+    this.financeSvc.getInvoices(this.projectId, this.embedded ? { view: 'report' } : undefined).subscribe({
       next: (res: any) => {
         this.invoices = res?.data?.invoices || res?.data?.rows || res?.data || [];
         this.loading = false;
+        this.dataChange.emit(this.invoices);
       },
       error: () => { this.loading = false; },
     });
@@ -253,13 +280,23 @@ export class InvoicesTabComponent implements OnChanges {
     });
   }
 
-  onSubmit(): void {
+  async onSubmit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.saving = true;
     const val = this.form.getRawValue();
+    const changed = !this.editMode || +val.amount !== +this.selectedInvoice?.amount || val.activityId !== this.selectedInvoice?.activityId;
+    if (changed) {
+      const payee = this.supplierOptions.find((o) => o.value === val.supplierId)?.label;
+      const ok = await this.spendingGuard.confirm(
+        this.projectId,
+        { activityId: val.activityId || null, amount: +val.amount, excludeInvoiceId: this.editMode ? this.selectedInvoice?.id : undefined },
+        { label: 'Supplier invoice', payee, action: 'save' },
+      );
+      if (!ok) return;
+    }
+    this.saving = true;
 
     const call = this.editMode && this.selectedInvoice
       ? this.financeSvc.updateInvoice(this.projectId, this.selectedInvoice.id, val)
@@ -294,8 +331,9 @@ export class InvoicesTabComponent implements OnChanges {
     }).then((r) => {
       if (!r.isConfirmed) return;
       this.financeSvc.approveInvoice(this.projectId, inv.id).subscribe({
-        next: () => {
+        next: (res: any) => {
           this.load();
+          if (res?.data?.approvalProgress) { Swal.fire({ icon: 'info', title: 'Approval recorded', text: res.message, timer: 2600, showConfirmButton: false }); return; }
           Swal.fire({ icon: 'success', title: 'Approved!', timer: 1200, showConfirmButton: false });
         },
         error: (err: any) => Swal.fire('Error', err?.error?.message || 'Failed.', 'error'),
@@ -333,6 +371,8 @@ export class InvoicesTabComponent implements OnChanges {
     this.paymentForm = this.fb.group({
       amount: [balance, [Validators.required, Validators.min(0.01), Validators.max(balance)]],
       date: [this.today(), Validators.required],
+      method: ['Bank transfer'],
+      reference: [''],
       notes: [''],
     });
     this.loadPaymentHistory(inv.id);
@@ -351,6 +391,9 @@ export class InvoicesTabComponent implements OnChanges {
       next: (res: any) => {
         this.paymentHistory = res?.data?.payments || [];
         this.loadingHistory = false;
+        this.attachmentSvc
+          .counts('invoice_payment', this.projectId, this.paymentHistory.map((p) => p.id))
+          .subscribe((c) => (this.paymentAttCounts = c));
       },
       error: () => { this.loadingHistory = false; },
     });
@@ -361,11 +404,19 @@ export class InvoicesTabComponent implements OnChanges {
     return this.paymentInvoice.balance ?? (this.paymentInvoice.amount - (this.paymentInvoice.paidAmount || 0));
   }
 
-  submitPayment(): void {
+  async submitPayment(): Promise<void> {
     if (this.paymentForm.invalid) {
       this.paymentForm.markAllAsTouched();
       return;
     }
+    // Kulipa supplier: onyesha hali ya budget ya invoice hii kisha Confirm/Reject
+    const inv = this.paymentInvoice;
+    const ok = await this.spendingGuard.confirm(
+      this.projectId,
+      { activityId: inv?.activityId || null, amount: +inv?.amount || 0, excludeInvoiceId: inv?.id },
+      { label: `Payment of ${(+this.paymentForm.value.amount || 0).toLocaleString()} TZS on invoice ${inv?.invoiceNo}`, payee: inv?.supplier?.name, action: 'pay' },
+    );
+    if (!ok) return;
     this.recordingPayment = true;
     this.financeSvc.recordInvoicePayment(this.projectId, this.paymentInvoice.id, this.paymentForm.value).subscribe({
       next: (res: any) => {
@@ -373,7 +424,7 @@ export class InvoicesTabComponent implements OnChanges {
         // Sasisha invoice iliyo modal ndani (bila kufunga modal) ili
         // uendelee kuona historia mpya papo hapo
         this.paymentInvoice = res?.data?.invoice || this.paymentInvoice;
-        this.paymentForm.reset({ amount: this.remainingBalance, date: this.today(), notes: '' });
+        this.paymentForm.reset({ amount: this.remainingBalance, date: this.today(), method: 'Bank transfer', reference: '', notes: '' });
         this.loadPaymentHistory(this.paymentInvoice.id);
         this.load();
         Swal.fire({
@@ -399,8 +450,17 @@ export class InvoicesTabComponent implements OnChanges {
     this.editPaymentForm = this.fb.group({
       amount: [p.amount, [Validators.required, Validators.min(0.01)]],
       date: [p.date, Validators.required],
-      notes: [p.notes || ''],
+      method: [p.method || ''],
+      reference: [p.reference || ''],
+      notes: [this.plain(p.notes)],
     });
+  }
+
+  readonly paymentMethods = ['Bank transfer', 'Cheque', 'Cash', 'Mobile money'];
+
+  /** Notes zinaweza kuwa HTML (kutoka editor) — onyesha maandishi tu */
+  plain(html: string): string {
+    return (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   cancelEditPayment(): void {
@@ -451,5 +511,10 @@ export class InvoicesTabComponent implements OnChanges {
         error: (err: any) => Swal.fire('Error', err?.error?.message || 'Failed.', 'error'),
       });
     });
+  }
+
+  /** workflow step allowed for this user (API `myActions`) */
+  act(inv: any, action: string): boolean {
+    return Array.isArray(inv?.myActions) && inv.myActions.includes(action);
   }
 }

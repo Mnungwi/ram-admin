@@ -1,0 +1,161 @@
+<div class="mt-backdrop" *ngIf="productId" (click)="close()">
+  <div class="mt-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Stock card">
+
+    <!-- Header -->
+    <header class="mt-head">
+      <div>
+        <div class="mt-eyebrow">Stock card</div>
+        <h5>{{ data?.product?.name || 'Loading…' }}</h5>
+        <div class="mt-sub" *ngIf="data">
+          <span *ngIf="data.product.code">{{ data.product.code }} · </span>Unit: {{ unit }}
+        </div>
+      </div>
+      <div class="mt-head-actions">
+        <button class="btn btn-sm btn-outline-success" (click)="exportExcel()" [disabled]="!data"><i class="fa fa-file-excel me-1"></i>Excel</button>
+        <button class="mt-close" (click)="close()" title="Close"><i class="fa fa-times"></i></button>
+      </div>
+    </header>
+
+    <div class="mt-body">
+      <div *ngIf="loading" class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+      <div *ngIf="error" class="alert alert-danger">{{ error }}</div>
+
+      <ng-container *ngIf="data && !loading">
+
+        <!-- 1. Summary as steps -->
+        <div class="mt-steps">
+          <div class="mt-step">
+            <span class="lbl">Budget</span>
+            <b>{{ data.budget ? fmt(data.budget.quantity) : '—' }}</b>
+            <small>{{ unit }}</small>
+          </div>
+          <i class="fa fa-chevron-right mt-arrow"></i>
+          <div class="mt-step">
+            <span class="lbl">Ordered (LPO)</span>
+            <b>{{ fmt(data.totals.ordered) }}</b>
+            <small>{{ data.budget ? fmt(data.budget.qtyPct) + '% of budget' : unit }}</small>
+          </div>
+          <i class="fa fa-chevron-right mt-arrow"></i>
+          <div class="mt-step green">
+            <span class="lbl">Received into store</span>
+            <b>{{ fmt(data.totals.received) }}</b>
+            <small>{{ unit }}</small>
+          </div>
+          <i class="fa fa-chevron-right mt-arrow"></i>
+          <div class="mt-step orange">
+            <span class="lbl">Given out</span>
+            <b>{{ fmt(data.totals.issued) }}</b>
+            <small>{{ unit }}</small>
+          </div>
+          <span class="mt-eq">=</span>
+          <div class="mt-step blue">
+            <span class="lbl">Left in store</span>
+            <b>{{ fmt(data.totals.inStore) }}</b>
+            <small>{{ unit }}</small>
+          </div>
+        </div>
+
+        <p class="mt-explain" *ngIf="data.totals.ordered > data.totals.received">
+          <i class="fa fa-circle-info"></i>
+          {{ fmt(data.totals.ordered - data.totals.received) }} {{ unit }} ordered but not yet delivered by the supplier.
+        </p>
+
+        <!-- Tabs -->
+        <div class="mt-tabs">
+          <button [class.on]="tab==='stock'" (click)="tab='stock'">Stock in / out <b>{{ moves.length }}</b></button>
+          <button [class.on]="tab==='docs'" (click)="tab='docs'">Requests &amp; orders <b>{{ docs.length }}</b></button>
+        </div>
+
+        <!-- 2. Stock in / out -->
+        <div *ngIf="tab==='stock'">
+          <div class="mt-empty" *ngIf="!moves.length">Nothing has come into or gone out of the store for this material yet.</div>
+          <div class="table-responsive" *ngIf="moves.length">
+            <table class="table mt-table mb-0">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>What happened</th>
+                  <th class="text-end in">IN</th>
+                  <th class="text-end out">OUT</th>
+                  <th class="text-end">Balance</th>
+                  <th>Done by</th>
+                  <th>Given to / From</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let m of moves">
+                  <td class="text-nowrap">{{ date(m.at) }}<div class="mt-muted">{{ time(m) }}</div></td>
+                  <td>
+                    {{ what(m) }}
+                    <div class="mt-muted" *ngIf="m.ref">{{ m.ref }}</div>
+                  </td>
+                  <td class="text-end in-val">{{ m.kind === 'in' ? fmt(m.qty) : '' }}</td>
+                  <td class="text-end out-val">{{ m.kind === 'out' ? fmt(m.qty) : '' }}</td>
+                  <td class="text-end fw-bold">{{ fmt(m.balanceAfter) }}</td>
+                  <td>{{ (m.kind === 'in' ? m.receivedBy?.name : m.issuedBy?.name) || '—' }}
+                    <div class="mt-muted">{{ m.kind === 'in' ? 'received it' : 'gave it out' }}</div>
+                  </td>
+                  <td>
+                    <b>{{ party(m) }}</b>
+                    <div class="mt-muted" *ngIf="m.kind === 'out' && m.site && m.givenTo">{{ m.site }}</div>
+                    <div class="mt-muted" *ngIf="m.kind === 'in' && m.supplier">supplier</div>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2" class="text-end">Total</td>
+                  <td class="text-end in-val">{{ fmt(totalIn) }}</td>
+                  <td class="text-end out-val">{{ fmt(totalOut) }}</td>
+                  <td class="text-end">{{ fmt(data.totals.inStore) }}</td>
+                  <td colspan="2" class="mt-muted">{{ unit }} left in store</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. Requests & orders -->
+        <div *ngIf="tab==='docs'">
+          <div class="mt-empty" *ngIf="!docs.length">No requisition or LPO for this material yet.</div>
+          <div class="table-responsive" *ngIf="docs.length">
+            <table class="table mt-table mb-0">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Document</th>
+                  <th class="text-end">Qty</th>
+                  <th>Requested / ordered by</th>
+                  <th>Approved by</th>
+                  <th>Supplier / site</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let d of docs">
+                  <td class="text-nowrap">{{ date(d.date) }}</td>
+                  <td>
+                    <b>{{ d.ref }}</b>
+                    <div class="mt-muted">{{ d.kind === 'requested' ? 'Requisition' : 'LPO' }}</div>
+                  </td>
+                  <td class="text-end">
+                    {{ fmt(d.qty) }}
+                    <div class="mt-muted" *ngIf="d.kind === 'ordered'">received {{ fmt(d.receivedQty) }}</div>
+                    <div class="mt-muted" *ngIf="d.kind === 'requested' && d.issuedQty">issued {{ fmt(d.issuedQty) }}</div>
+                  </td>
+                  <td>{{ (d.kind === 'requested' ? d.requestedBy?.name : d.preparedBy?.name) || '—' }}</td>
+                  <td>{{ d.approvedBy?.name || '—' }}</td>
+                  <td>
+                    {{ d.kind === 'ordered' ? (d.supplier?.name || '—') : (d.site || '—') }}
+                    <div class="mt-muted" *ngIf="d.kind === 'ordered' && d.amount != null">{{ fmt(d.amount) }} TZS</div>
+                  </td>
+                  <td><span class="mt-status" [ngClass]="statusCls(d.status)">{{ d.status | titlecase }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+</div>

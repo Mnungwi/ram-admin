@@ -9,7 +9,11 @@ $icon-font-path: "../node_modules/bootstrap-sass/assets/fonts/bootstrap/";
 @import "../node_modules/bootstrap/scss/bootstrap";
 // $fa-font-path: "../node_modules/font-awesome/fonts";
 // @import "../node_modules/font-awesome/scss/font-awesome";
-@import "../node_modules/font-awesome/css/font-awesome.css";
+// Font Awesome 7 (free) + v4-shims: majina mapya (fa-file-pdf, fa-chart-line, fa-wallet…)
+// sasa yanaonekana, na majina ya zamani ya 4.7 (fa-file-pdf-o, fa-pencil…) bado yanafanya
+// kazi kupitia shims. Zamani ilipakiwa 4.7 pekee — icons nyingi za toleo jipya hazikuonekana.
+@import "../node_modules/@fortawesome/fontawesome-free/css/all.min.css";
+@import "../node_modules/@fortawesome/fontawesome-free/css/v4-shims.min.css";
 @import "../node_modules/dragula/dist/dragula.min.css";
 @import "../node_modules/ngx-toastr/toastr.css";
 @import "../node_modules/leaflet/dist/leaflet.css";
@@ -1691,6 +1695,12 @@ h6 {
   .main-content {
     margin-left: 60px;
   }
+  /* Layout ya sasa (theme: app-sidebar / wrapper-inner): sidebar inajificha kwenye simu,
+     kwa hiyo maudhui yachukue upana wote */
+  .wrapper-inner .main-content {
+    margin-left: 0 !important;
+    padding: 14px 12px !important;
+  }
 }
 
 /* Animations */
@@ -2594,3 +2604,331 @@ select.form-control-sm {
   font-weight: 800 !important;
 }
 
+
+// ════════════════════════════════════════════════════════════════════
+// Bootstrap 5 utility shims — mradi unatumia Bootstrap 4.6, lakini templates
+// nyingi zinatumia majina ya BS5 (me-1, gap-2, text-end, fw-bold, g-3...).
+// ════════════════════════════════════════════════════════════════════
+$bs5-spacers: (0: 0, 1: .25rem, 2: .5rem, 3: 1rem, 4: 1.5rem, 5: 3rem);
+@each $k, $v in $bs5-spacers {
+  .me-#{$k} { margin-right: $v !important; }
+  .ms-#{$k} { margin-left: $v !important; }
+  .pe-#{$k} { padding-right: $v !important; }
+  .ps-#{$k} { padding-left: $v !important; }
+  .gap-#{$k} { gap: $v !important; }
+  .row.g-#{$k} { margin-left: -$v * .5; margin-right: -$v * .5; row-gap: $v; }
+  .row.g-#{$k} > * { padding-left: $v * .5; padding-right: $v * .5; }
+}
+.me-auto { margin-right: auto !important; }
+.ms-auto { margin-left: auto !important; }
+.text-end { text-align: right !important; }
+.text-start { text-align: left !important; }
+.fw-bold { font-weight: 700 !important; }
+.fw-semibold { font-weight: 600 !important; }
+.fw-medium { font-weight: 500 !important; }
+.fw-normal { font-weight: 400 !important; }
+.fs-5 { font-size: 1.25rem !important; }
+.fs-6 { font-size: 1rem !important; }
+.form-label { display: inline-block; margin-bottom: .4rem; }
+.bg-danger-subtle { background-color: #f8d7da !important; }
+.badge.bg-primary { background-color: #007bff; color: #fff; }
+.badge.bg-success { background-color: #28a745; color: #fff; }
+.badge.bg-danger { background-color: #dc3545; color: #fff; }
+.badge.bg-warning { background-color: #ffc107; }
+.badge.bg-info { background-color: #17a2b8; }
+.badge.bg-secondary { background-color: #6c757d; color: #fff; }
+
+// ════════════════════════════════════════════════════════════════════
+// SIDEBAR — muonekano mpya (inaheshimu rangi za Appearance: --sidebar-*)
+// ════════════════════════════════════════════════════════════════════
+.sidebar-outer {
+  overflow: hidden; // inapofungwa (width 0) kadi ya mtumiaji isivuje nje
+  background:
+    radial-gradient(circle at 0% 0%, rgba(99, 102, 241, .22), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(236, 72, 153, .12), transparent 40%),
+    linear-gradient(180deg, var(--sidebar-bg) 0%, color-mix(in srgb, var(--sidebar-bg) 82%, #1e1b4b) 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, .06);
+  box-shadow: 6px 0 24px rgba(15, 23, 42, .18);
+
+  .logo {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, .07);
+    justify-content: center;
+    img {
+      height: 42px !important;
+      padding: 4px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, .25);
+      transition: transform .2s;
+    }
+    &:hover img { transform: scale(1.04); }
+  }
+
+  ng-scrollbar {
+    --scrollbar-thumb-color: rgba(255, 255, 255, .18);
+    --scrollbar-thumb-hover-color: rgba(255, 255, 255, .3);
+    --scrollbar-size: 5px;
+  }
+}
+
+#vertical-menu #menu0 { padding: 12px 10px 110px; }
+
+// Viwango vyote: hakuna mistari / rangi za ngazi za zamani
+.menu-wrapper .card,
+.menu-wrapper .card .card {
+  background: transparent !important;
+}
+
+.menu-wrapper .card a.menu-item-link {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px !important;
+  margin: 2px 0;
+  border-radius: 12px;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--sidebar-text) !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: .1px;
+  text-decoration: none !important;
+  transition: background .18s, color .18s, transform .18s, box-shadow .18s;
+
+  i {
+    width: 34px;
+    height: 34px;
+    padding: 0 !important;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 14.5px;
+    background: rgba(255, 255, 255, .055);
+    color: color-mix(in srgb, var(--sidebar-text) 70%, #fff);
+    transition: background .18s, color .18s, transform .18s;
+  }
+
+  .menu-title {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  b {
+    float: none !important;
+    margin: 0 4px 0 0 !important;
+    font-size: 11px;
+    opacity: .55;
+  }
+
+  &:hover {
+    background: var(--sidebar-hover-bg) !important;
+    color: #fff !important;
+    transform: translateX(3px);
+    i { background: rgba(255, 255, 255, .1); color: #fff; }
+  }
+
+  // Kundi lililofunguliwa
+  &[data-toggle="collapse"]:not(.collapsed) {
+    color: #fff !important;
+    background: rgba(255, 255, 255, .05) !important;
+    i {
+      background: color-mix(in srgb, var(--sidebar-active) 30%, transparent);
+      color: #fff;
+    }
+    b { opacity: .9; }
+  }
+
+  // Kilichochaguliwa
+  &.active-link {
+    color: #fff !important;
+    background: linear-gradient(135deg, var(--sidebar-active), color-mix(in srgb, var(--sidebar-active) 65%, #7c3aed)) !important;
+    box-shadow: 0 10px 22px -8px color-mix(in srgb, var(--sidebar-active) 85%, transparent) !important;
+    transform: none;
+    i { background: rgba(255, 255, 255, .22); color: #fff; }
+  }
+}
+
+// Submenu: imeingizwa ndani, na mstari wa mwongozo
+.menu-wrapper .collapse,
+.menu-wrapper .collapsing {
+  margin: 2px 0 8px 27px;
+  padding-left: 9px;
+  border-left: 1.5px solid rgba(255, 255, 255, .09);
+}
+.menu-wrapper .collapse .card a.menu-item-link,
+.menu-wrapper .collapsing .card a.menu-item-link {
+  padding: 6px 10px !important;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 9px;
+
+  i {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+    background: transparent;
+  }
+
+  &.active-link {
+    background: color-mix(in srgb, var(--sidebar-active) 26%, transparent) !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-weight: 700;
+    position: relative;
+    i { background: var(--sidebar-active); color: #fff; }
+    &::before {
+      content: "";
+      position: absolute;
+      left: -11px;
+      top: 50%;
+      width: 7px;
+      height: 7px;
+      margin-top: -3.5px;
+      border-radius: 50%;
+      background: var(--sidebar-active);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-active) 35%, transparent);
+    }
+  }
+}
+
+// Kadi ya mtumiaji chini ya sidebar
+.sidebar-user {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .08);
+  backdrop-filter: blur(8px);
+  z-index: 2;
+  text-decoration: none !important;
+  transition: background .18s;
+  &:hover { background: rgba(255, 255, 255, .1); }
+
+  .su-avatar {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+    color: #fff;
+    background: linear-gradient(135deg, var(--sidebar-active), #7c3aed);
+    overflow: hidden;
+    img { width: 100%; height: 100%; object-fit: cover; }
+    .su-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #22c55e;
+      border: 2px solid var(--sidebar-bg);
+    }
+  }
+  .su-info { min-width: 0; flex: 1; }
+  .su-name { color: #fff; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .su-role { color: var(--sidebar-text); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .su-go { color: var(--sidebar-text); font-size: 12px; }
+}
+
+// Compact: icon juu ya maandishi
+.app.compact .sidebar-outer .menu-wrapper .card a.menu-item-link {
+  position: relative;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+  padding: 9px 4px !important;
+  font-size: 12px;
+  .menu-title { white-space: normal; }
+  i { font-size: 16px !important; width: 38px; height: 38px; display: inline-flex !important; }
+  b { position: absolute; right: 6px; top: 12px; }
+}
+.app.compact .sidebar-user .su-info,
+.app.compact .sidebar-user .su-go { display: none; }
+.app.compact .sidebar-user { justify-content: center; }
+
+// Mini: icons tu
+.app.mini .sidebar-outer {
+  .logo { padding: 0 6px !important; img { padding: 3px 4px; height: 36px !important; } }
+  #vertical-menu #menu0 { padding: 10px 8px 80px; }
+  .menu-wrapper .card a.menu-item-link {
+    justify-content: center;
+    padding: 6px 0 !important;
+    .menu-title, b { display: none !important; }
+    i { font-size: 16px !important; width: 40px; height: 40px; display: inline-flex !important; }
+    &:hover { transform: none; }
+  }
+  .menu-wrapper .collapse,
+  .menu-wrapper .collapsing { margin-left: 0; padding-left: 0; border-left: none; }
+  .sidebar-user { left: 8px; right: 8px; padding: 6px; justify-content: center; }
+  .sidebar-user .su-info,
+  .sidebar-user .su-go { display: none; }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// Button "busy" state — set automatically by core/interceptors/busy-button.interceptor.ts
+// while the request a button started is running: spinner (+ "Submitting…"
+// on wide buttons), clicks ignored, size unchanged.
+// ════════════════════════════════════════════════════════════════════
+@keyframes btn-busy-spin { to { transform: rotate(360deg); } }
+
+.btn-busy {
+  position: relative !important;
+  pointer-events: none !important;
+  cursor: progress !important;
+  color: transparent !important;
+  opacity: .92;
+
+  > * { visibility: hidden !important; }
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.05em;
+    height: 1.05em;
+    margin: -.525em 0 0 -.525em;
+    border: 2px solid var(--busy-color, currentColor);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: btn-busy-spin .7s linear infinite;
+    visibility: visible;
+  }
+
+  &.btn-busy-label {
+    &::before {
+      content: attr(data-busy-label);
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-left: calc(1.05em + .45em);
+      color: var(--busy-color, inherit);
+      font-weight: 600;
+      white-space: nowrap;
+      visibility: visible;
+    }
+    // spinner sits just left of the label (offset computed in the interceptor)
+    &::after { left: var(--busy-spin-left, 8px); margin-left: 0; }
+  }
+}

@@ -4,15 +4,14 @@ import { ActivatedRoute } from '@angular/router';
 import { FinanceService } from '../../../../core/services/domain.services'; // rekebisha idadi ya '../'
 
 import { BudgetTabComponent } from './budget-tab/budget-tab.component';
-import { PaymentsTabComponent } from './payments-tab/payments-tab.component';
-import { InvoicesTabComponent } from './invoices-tab/invoices-tab.component';
-import { ExpensesTabComponent } from './expenses-tab/expenses-tab.component';
+import { LedgerTabComponent } from './ledger-tab/ledger-tab.component';
+import { MaterialBudgetTabComponent } from './material-budget-tab/material-budget-tab.component';
 import { RetentionTabComponent } from './retention-tab/retention-tab.component';
 import { TaxesTabComponent } from './taxes-tab/taxes-tab.component';
-import { FundingSourcesTabComponent } from './funding-sources-tab/funding-sources-tab.component';
+import { IpcTabComponent } from './ipc-tab/ipc-tab.component';
 import { SiteFundTabComponent } from './site-fund-tab/site-fund-tab.component';
 
-type FinanceTab = 'budget' | 'payments' | 'invoices' | 'expenses' | 'retention' | 'taxes' | 'funding' | 'sitefund';
+type FinanceTab = 'budget' | 'material' | 'ledger' | 'retention' | 'taxes' | 'ipc' | 'sitefund';
 
 @Component({
   selector: 'app-finance',
@@ -20,12 +19,11 @@ type FinanceTab = 'budget' | 'payments' | 'invoices' | 'expenses' | 'retention' 
   imports: [
     CommonModule,
     BudgetTabComponent,
-    PaymentsTabComponent,
-    InvoicesTabComponent,
-    ExpensesTabComponent,
+    LedgerTabComponent,
+    MaterialBudgetTabComponent,
     RetentionTabComponent,
     TaxesTabComponent,
-    FundingSourcesTabComponent,
+    IpcTabComponent,
     SiteFundTabComponent,
   ],
   templateUrl: './finance.component.html',
@@ -51,6 +49,9 @@ export class FinanceComponent implements OnInit {
       console.error('FinanceComponent: hakuna parent route — hakiwezi kupata projectId');
       return;
     }
+    // ?tab=sitefund (k.m. kutoka kwenye alert ya dashboard)
+    const tab = this.route.snapshot.queryParamMap.get('tab') as FinanceTab | null;
+    if (tab && ['budget', 'material', 'ledger', 'retention', 'taxes', 'ipc', 'sitefund'].includes(tab)) this.activeTab = tab;
     parent.paramMap.subscribe((params) => {
       const id = params.get('id');
       if (id) {

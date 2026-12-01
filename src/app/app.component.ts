@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { AppSettings } from './app.settings';
 import { Settings } from './app.settings.model';
 import { ThemeService } from './core/services/theme.service';
+import { AuthService } from './core/services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -18,6 +19,7 @@ export class AppComponent implements OnInit {
         public translate: TranslateService,
         private router:Router,
         private themeSvc: ThemeService,
+        private auth: AuthService,
     ){
         this.settings = this.appSettings.settings;
         translate.addLangs(['en','de','fr','ru','tr']);
@@ -26,6 +28,13 @@ export class AppComponent implements OnInit {
     }
 
     async ngOnInit(): Promise<void> {
+        // Refresh this user's permissions from the server on every start —
+        // otherwise a role change or a newly added permission (e.g. supplier
+        // delete) only showed up after logging out and in again.
+        if (localStorage.getItem('accessToken')) {
+            this.auth.getProfile().subscribe({ error: () => { /* offline / expired: the interceptor handles it */ } });
+        }
+
         // DB-driven appearance — applies to every page, including the login screen,
         // since it's the same SPA shell.
         await this.themeSvc.loadAndApply();

@@ -1,0 +1,346 @@
+<!-- SUMMARY -->
+<div class="row g-3 mb-3">
+  <div class="col-md col-6">
+    <div class="ipc-stat">
+      <div class="lbl">Contract Sum</div>
+      <div class="val">{{fmt(summary.contractSum)}} <small>TZS</small></div>
+      <div class="xsmall text-muted">{{summary.count || 0}} IPC(s) · {{summary.pendingCount || 0}} awaiting certification</div>
+    </div>
+  </div>
+  <div class="col-md col-6">
+    <div class="ipc-stat">
+      <div class="lbl">Certified to Date (gross)</div>
+      <div class="val text-primary">{{fmt(summary.certifiedGross)}} <small>TZS</small></div>
+      <ng-container *ngIf="summary.progressPct != null">
+        <div class="progress mt-1" style="height:5px">
+          <div class="progress-bar bg-primary" [style.width]="(summary.progressPct > 100 ? 100 : summary.progressPct) + '%'"></div>
+        </div>
+        <div class="xsmall text-muted mt-1">{{fmt(summary.progressPct)}}% of contract sum</div>
+      </ng-container>
+    </div>
+  </div>
+  <div class="col-md col-6">
+    <div class="ipc-stat">
+      <div class="lbl">Retention Held</div>
+      <div class="val text-warning">{{fmt(summary.retentionBalance)}} <small>TZS</small></div>
+      <div class="xsmall text-muted">Deducted {{fmt(summary.retentionHeld)}} · released {{fmt(summary.retentionReleased)}}</div>
+    </div>
+  </div>
+  <div class="col-md col-6">
+    <div class="ipc-stat">
+      <div class="lbl">Received from Client</div>
+      <div class="val text-success">{{fmt(summary.received)}} <small>TZS</small></div>
+      <div class="xsmall text-muted">of {{fmt(summary.netCertified)}} net certified</div>
+    </div>
+  </div>
+  <div class="col-md col-6">
+    <div class="ipc-stat">
+      <div class="lbl">Outstanding (Client owes)</div>
+      <div class="val" [class.text-danger]="summary.outstanding > 0">{{fmt(summary.outstanding)}} <small>TZS</small></div>
+      <div class="xsmall text-muted">Net certified − received</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <h6 class="fw-semibold mb-0">Interim Payment Certificates (IPC) <span class="text-muted fw-normal small">({{filtered.length}})</span></h6>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="ipc-search">
+          <i class="fa fa-search"></i>
+          <input type="text" placeholder="Search IPC..." [(ngModel)]="search">
+        </div>
+        <select class="form-control form-control-sm" style="width:150px" [(ngModel)]="statusFilter">
+          <option value="">All Status</option>
+          <option *ngFor="let s of allStatuses" [value]="s">{{s}}</option>
+        </select>
+        <button class="btn btn-outline-secondary btn-sm" (click)="openReport()" [disabled]="loading || buildingReport">
+          <span *ngIf="buildingReport" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!buildingReport" class="fa fa-file-pdf me-1"></i> Report
+        </button>
+        <button *ngIf="canCreate" class="btn btn-primary btn-sm" (click)="openAdd()">
+          <i class="fa fa-plus me-1"></i> New IPC
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="loading" class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+
+    <div class="table-responsive" *ngIf="!loading">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-header">
+          <tr>
+            <th>IPC No</th>
+            <th>Period</th>
+            <th>Certified</th>
+            <th class="text-right">Work Done</th>
+            <th class="text-right">Cumulative</th>
+            <th class="text-right">Retention</th>
+            <th class="text-right">Net Payable</th>
+            <th class="text-right">Received</th>
+            <th class="text-right">Balance</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let i of filtered">
+            <td>
+              <div class="fw-semibold text-primary">{{i.ipcNo}}</div>
+              <div class="xsmall text-muted" *ngIf="i.description">{{i.description}}</div>
+            </td>
+            <td class="small text-nowrap">
+              <ng-container *ngIf="i.periodFrom || i.periodTo">{{i.periodFrom | date:'dd MMM yy'}} – {{i.periodTo | date:'dd MMM yy'}}</ng-container>
+              <span *ngIf="!i.periodFrom && !i.periodTo" class="text-muted">—</span>
+            </td>
+            <td class="small">
+              <ng-container *ngIf="i.certifiedDate">
+                <div class="text-nowrap">{{i.certifiedDate | date:'dd MMM yyyy'}}</div>
+                <div class="xsmall text-muted">{{i.certifiedBy}}</div>
+              </ng-container>
+              <span *ngIf="!i.certifiedDate" class="text-muted">
+                {{i.submittedDate ? 'Submitted ' + (i.submittedDate | date:'dd MMM') : '—'}}
+              </span>
+            </td>
+            <td class="text-right text-nowrap fw-semibold">{{fmt(i.gross)}}</td>
+            <td class="text-right text-nowrap text-muted">{{isCertified(i) ? fmt(i.cumulativeCertified) : '—'}}</td>
+            <td class="text-right text-nowrap">
+              {{fmt(i.retentionAmount)}} <span class="xsmall text-muted">({{+i.retentionPct}}%)</span>
+              <div class="xsmall text-success" *ngIf="+i.retentionRelease > 0">+{{fmt(i.retentionRelease)}} released</div>
+            </td>
+            <td class="text-right text-nowrap fw-bold">{{fmt(i.netAmount)}}</td>
+            <td class="text-right text-nowrap text-success">{{fmt(i.received)}}</td>
+            <td class="text-right text-nowrap" [class.text-danger]="i.balance > 0 && isCertified(i)">{{fmt(i.balance)}}</td>
+            <td><span class="st-badge" [ngClass]="statusClass(i.status)">{{i.status}}</span></td>
+            <td>
+              <div class="action-btns">
+                <button class="btn-icon att-btn" title="Attachments (signed IPC, valuation…)"
+                  (click)="openAttachments('ipc', i.id, i.ipcNo + (i.description ? ' — ' + i.description : ''), 'Signed IPC, valuation sheet, measurement & supporting documents')">
+                  <i class="fa fa-paperclip"></i><span class="att-n" *ngIf="attCounts[i.id]">{{attCounts[i.id]}}</span>
+                </button>
+                <button *ngIf="isCertified(i)" class="btn-icon" [title]="i.status === 'Paid' ? 'Receipts history' : 'Record payment received'" (click)="openReceipts(i)">
+                  <i class="fa" [ngClass]="i.status === 'Paid' ? 'fa-history text-primary' : 'fa-hand-holding-usd text-success'"></i>
+                </button>
+                <button *ngIf="canUpdate" class="btn-icon" title="Edit" (click)="openEdit(i)"><i class="fa fa-edit"></i></button>
+                <button *ngIf="canDelete && !(+i.received > 0)" class="btn-icon danger" title="Delete" (click)="remove(i)"><i class="fa fa-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+          <tr class="table-footer-row fw-semibold" *ngIf="filtered.length">
+            <td colspan="3" class="text-end">Total (certified)</td>
+            <td class="text-right text-nowrap">{{fmt(summary.certifiedGross)}}</td>
+            <td></td>
+            <td class="text-right text-nowrap">{{fmt(summary.retentionBalance)}}</td>
+            <td class="text-right text-nowrap">{{fmt(summary.netCertified)}}</td>
+            <td class="text-right text-nowrap text-success">{{fmt(summary.received)}}</td>
+            <td class="text-right text-nowrap text-danger">{{fmt(summary.outstanding)}}</td>
+            <td colspan="2"></td>
+          </tr>
+          <tr *ngIf="!filtered.length">
+            <td colspan="11" class="text-center text-muted py-4">
+              <i class="fa fa-file-signature fa-2x d-block mb-2"></i>
+              No IPCs recorded yet.
+              <span *ngIf="canCreate">Click <b>New IPC</b> to record the first certificate.</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- IPC FORM -->
+<div class="modal-overlay" *ngIf="showModal" (click)="closeModal()"></div>
+<div class="modal-panel wide" *ngIf="showModal">
+  <div class="modal-panel-header">
+    <h6 class="mb-0"><i class="fa fa-file-signature me-2 text-primary"></i>{{editItem ? 'Edit ' + editItem.ipcNo : 'New Interim Payment Certificate'}}</h6>
+    <button class="btn-close-panel" (click)="closeModal()"><i class="fa fa-times"></i></button>
+  </div>
+  <div class="modal-panel-body" *ngIf="form">
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">IPC No <span class="text-danger">*</span></label>
+          <input class="form-control" formControlName="ipcNo" placeholder="IPC-01">
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Description</label>
+          <input class="form-control" formControlName="description" placeholder="e.g. Substructure & ground floor slab">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Period From</label>
+          <input class="form-control" type="date" formControlName="periodFrom">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Period To</label>
+          <input class="form-control" type="date" formControlName="periodTo">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Submitted On</label>
+          <input class="form-control" type="date" formControlName="submittedDate">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Status <span class="text-danger">*</span></label>
+          <select class="form-control" formControlName="status">
+            <option *ngFor="let s of formStatuses" [value]="s">{{s}}</option>
+          </select>
+          <div class="xsmall text-muted mt-1" *ngIf="form.get('status')?.disabled">Payments already received — stays certified.</div>
+        </div>
+        <ng-container *ngIf="form.get('status')?.value === 'Certified'">
+          <div class="col-md-4">
+            <label class="form-label">Certified On <span class="text-danger">*</span></label>
+            <input class="form-control" type="date" formControlName="certifiedDate"
+              [class.is-invalid]="form.get('certifiedDate')?.invalid && form.get('certifiedDate')?.touched">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Certified By</label>
+            <input class="form-control" formControlName="certifiedBy" placeholder="Consultant / Engineer">
+          </div>
+        </ng-container>
+
+        <div class="col-12"><div class="section-lbl">Valuation</div></div>
+        <div class="col-md-6">
+          <label class="form-label">Value of Work Done (this IPC) <span class="text-danger">*</span></label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="workDone"
+            [class.is-invalid]="form.get('workDone')?.invalid && form.get('workDone')?.touched">
+          <div class="xsmall text-muted mt-1">Previously certified: {{fmt(prevCumulative)}} TZS → cumulative {{fmt(prevCumulative + calc.gross)}} TZS</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Materials on Site</label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="materialsOnSite">
+        </div>
+
+        <div class="col-12"><div class="section-lbl">Deductions & Tax</div></div>
+        <div class="col-md-4">
+          <label class="form-label">Retention %</label>
+          <input class="form-control" type="number" min="0" max="100" step="any" formControlName="retentionPct">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Advance Recovery</label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="advanceRecovery">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Other Deductions</label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="otherDeductions">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Retention Release <span class="text-muted fw-normal">(add back)</span></label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="retentionRelease">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">VAT %</label>
+          <input class="form-control" type="number" min="0" max="100" step="any" formControlName="vatPct">
+        </div>
+
+        <!-- Hesabu -->
+        <div class="col-12">
+          <div class="ipc-calc">
+            <div><span>Gross (work done + materials)</span><b>{{fmt(calc.gross)}}</b></div>
+            <div><span>Less retention ({{+form.get('retentionPct')?.value || 0}}%)</span><b class="text-danger">− {{fmt(calc.retention)}}</b></div>
+            <div *ngIf="+form.get('retentionRelease')?.value > 0"><span>Add retention release</span><b class="text-success">+ {{fmt(form.get('retentionRelease')?.value)}}</b></div>
+            <div *ngIf="+form.get('advanceRecovery')?.value > 0"><span>Less advance recovery</span><b class="text-danger">− {{fmt(form.get('advanceRecovery')?.value)}}</b></div>
+            <div *ngIf="+form.get('otherDeductions')?.value > 0"><span>Less other deductions</span><b class="text-danger">− {{fmt(form.get('otherDeductions')?.value)}}</b></div>
+            <div class="sub"><span>Subtotal</span><b>{{fmt(calc.subtotal)}}</b></div>
+            <div *ngIf="calc.vat"><span>VAT ({{+form.get('vatPct')?.value || 0}}%)</span><b>+ {{fmt(calc.vat)}}</b></div>
+            <div class="net"><span>Net Payable by Client</span><b>{{fmt(calc.net)}} TZS</b></div>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" rows="2" formControlName="notes"></textarea>
+        </div>
+      </div>
+      <div class="modal-panel-footer mt-4">
+        <button type="button" class="btn btn-light" (click)="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="saving">
+          <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>
+          {{editItem ? 'Update IPC' : 'Save IPC'}}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- RECEIPTS (malipo kutoka kwa mteja) -->
+<div class="modal-overlay" *ngIf="receiptsIpc" (click)="closeReceipts()"></div>
+<div class="modal-panel wide" *ngIf="receiptsIpc">
+  <div class="modal-panel-header">
+    <div>
+      <h6 class="mb-0"><i class="fa fa-hand-holding-usd me-2 text-success"></i>{{receiptsIpc.ipcNo}} — Payments Received</h6>
+      <div class="xsmall text-muted">{{receiptsIpc.description}}</div>
+    </div>
+    <button class="btn-close-panel" (click)="closeReceipts()"><i class="fa fa-times"></i></button>
+  </div>
+  <div class="modal-panel-body">
+    <div class="row g-2 mb-3">
+      <div class="col-4"><div class="mini"><div class="lbl">Net payable</div><div class="v">{{fmt(receiptsIpc.netAmount)}}</div></div></div>
+      <div class="col-4"><div class="mini"><div class="lbl">Received</div><div class="v text-success">{{fmt(receiptsIpc.received)}}</div></div></div>
+      <div class="col-4"><div class="mini"><div class="lbl">Balance</div><div class="v" [class.text-danger]="receiptsIpc.balance > 0">{{fmt(receiptsIpc.balance)}}</div></div></div>
+    </div>
+
+    <form *ngIf="canCreate && receiptsIpc.balance > 0" [formGroup]="receiptForm" (ngSubmit)="addReceipt()" class="receipt-form mb-3">
+      <div class="fw-semibold small mb-2">Record payment received</div>
+      <div class="row g-2">
+        <div class="col-md-4">
+          <label class="form-label small">Amount <span class="text-danger">*</span></label>
+          <input class="form-control form-control-sm" type="number" min="0" step="any" formControlName="amount">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small">Date <span class="text-danger">*</span></label>
+          <input class="form-control form-control-sm" type="date" formControlName="date">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small">Method</label>
+          <select class="form-control form-control-sm" formControlName="method">
+            <option *ngFor="let m of methods" [value]="m">{{m}}</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small">Reference</label>
+          <input class="form-control form-control-sm" formControlName="reference" placeholder="Bank ref / cheque no">
+        </div>
+        <div class="col-md-8">
+          <label class="form-label small">Notes</label>
+          <input class="form-control form-control-sm" formControlName="notes">
+        </div>
+      </div>
+      <div class="text-end mt-2">
+        <button type="submit" class="btn btn-success btn-sm" [disabled]="savingReceipt">
+          <span *ngIf="savingReceipt" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!savingReceipt" class="fa fa-check me-1"></i> Record Payment
+        </button>
+      </div>
+    </form>
+    <div *ngIf="receiptsIpc.balance <= 0" class="alert alert-success py-2 small"><i class="fa fa-check-circle me-1"></i>This IPC is fully paid.</div>
+
+    <div *ngIf="loadingReceipts" class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+    <table class="table table-sm mb-0" *ngIf="!loadingReceipts">
+      <thead class="table-header"><tr><th>Date</th><th>Method</th><th>Reference</th><th class="text-right">Amount</th><th>Notes</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let r of receipts">
+          <td class="small text-nowrap">{{r.date | date:'dd MMM yyyy'}}</td>
+          <td class="small">{{r.method || '—'}}</td>
+          <td class="small">{{r.reference || '—'}}</td>
+          <td class="text-right fw-semibold">{{fmt(r.amount)}}</td>
+          <td class="small text-muted">{{r.notes || '—'}}</td>
+          <td class="text-end text-nowrap">
+            <button class="btn-icon att-btn" title="Attachments (bank slip / remittance)"
+              (click)="openAttachments('ipc_receipt', r.id, receiptHeading(r), 'Bank slip, remittance advice or cheque copy')">
+              <i class="fa fa-paperclip"></i><span class="att-n" *ngIf="receiptAttCounts[r.id]">{{receiptAttCounts[r.id]}}</span>
+            </button>
+            <button *ngIf="canDelete" class="btn-icon danger" title="Remove" (click)="deleteReceipt(r)"><i class="fa fa-trash"></i></button>
+          </td>
+        </tr>
+        <tr *ngIf="!receipts.length"><td colspan="6" class="text-center text-muted small py-3">No payments received yet</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<app-attachments-modal *ngIf="att" [entityType]="att.type" [entityId]="att.id" [heading]="att.heading" [hint]="att.hint"
+  [canEdit]="canCreate" (countChange)="onAttCount($event)" (closed)="att = null"></app-attachments-modal>
+
+<app-report-preview *ngIf="report" [report]="report" (closed)="report = null"></app-report-preview>

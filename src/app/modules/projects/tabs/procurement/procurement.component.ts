@@ -44,10 +44,9 @@ import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
 export class ProcurementComponent implements OnInit {
   ckeditorConfig = CKEDITOR_CONFIG;
   projectId = '';
-  activeTab = 'contracts';
+  activeTab = 'requisitions';
 
   // Data
-  contracts: any[] = [];
   purchaseOrders: any[] = [];
   allSuppliers: any[] = []; // global suppliers directory
   projectSuppliers: any[] = []; // suppliers linked to project
@@ -58,12 +57,11 @@ export class ProcurementComponent implements OnInit {
   availableSupplierOptions: SelectOption[] = []; // not yet added to project
 
   // Loading
-  loadingContracts = false;
   loadingPOs = false;
   loadingSuppliers = false;
   loadingProjectSuppliers = false;
 
-  // Contract/PO Modal
+  // PO Modal
   showModal = false;
   editMode = false;
   selectedItem: any = null;
@@ -93,21 +91,9 @@ export class ProcurementComponent implements OnInit {
   get totalSpent() {
     return this.dbTotalPaid > 0 ? this.dbTotalPaid : this.totalPOValue;
   }
-  get totalContracts() {
-    return this.contracts.length;
-  }
   get totalPOs() {
     console.log('TOAL POS', this.purchaseOrders.length);
     return this.purchaseOrders.length;
-  }
-  get activeContracts() {
-    return this.contracts.filter((c) => c.status === 'Active').length;
-  }
-  get totalContractValue() {
-    return this.contracts.reduce(
-      (s, c) => s + parseFloat(c.value || c.amount || 0),
-      0,
-    );
   }
   get totalPOValue() {
     return this.purchaseOrders.reduce(
@@ -117,15 +103,6 @@ export class ProcurementComponent implements OnInit {
   }
   get topSuppliers() {
     return this.allSuppliers.slice(0, 5);
-  }
-  get filteredContracts() {
-    if (!this.searchTerm) return this.contracts;
-    const s = this.searchTerm.toLowerCase();
-    return this.contracts.filter(
-      (c) =>
-        (c.contractNumber || c.contractNo || '').toLowerCase().includes(s) ||
-        (c.title || c.contractor || '').toLowerCase().includes(s),
-    );
   }
   get filteredPOs() {
     if (!this.searchTerm) return this.purchaseOrders;
@@ -146,10 +123,12 @@ export class ProcurementComponent implements OnInit {
   ) {}
 
   ngOnInit() {
+    // ?tab=requisitions|pos|suppliers|issues (links from the Store pages)
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    if (tab && ['requisitions', 'pos', 'suppliers', 'issues'].includes(tab)) this.activeTab = tab;
     this.route.parent?.params.subscribe((params) => {
       this.projectId = params['id'];
       this.loadAllSuppliers();
-      this.loadContracts();
       this.loadPurchaseOrders();
       this.loadProjectSuppliers();
 
@@ -163,19 +142,6 @@ export class ProcurementComponent implements OnInit {
   }
 
   // ── Loaders ────────────────────────────────────────────
-  loadContracts() {
-    this.loadingContracts = true;
-    this.projectSvc.getContracts(this.projectId).subscribe({
-      next: (res: any) => {
-        this.contracts = res.data?.contracts || [];
-        this.loadingContracts = false;
-      },
-      error: () => {
-        this.loadingContracts = false;
-      },
-    });
-  }
-
   // loadPurchaseOrders() {
   //   this.loadingPOs = true;
   //   this.projectSvc.getLpos(this.projectId).subscribe({
@@ -253,101 +219,6 @@ export class ProcurementComponent implements OnInit {
     this.activeTab = t;
     this.closeModal();
     this.closeSupplierModal();
-  }
-
-  // ── CONTRACTS ────────────────────────────────────────────
-  initContractForm(c?: any) {
-    this.form = this.fb.group({
-      contractNumber: [
-        c?.contractNumber || c?.contractNo || '',
-        Validators.required,
-      ],
-      title: [c?.title || c?.contractor || '', Validators.required],
-      supplierId: [c?.supplierId || null],
-      category: [c?.category || ''],
-      value: [
-        c?.value || c?.amount || '',
-        [Validators.required, Validators.min(1)],
-      ],
-      currency: [c?.currency || 'TZS'],
-      startDate: [c?.startDate || '', Validators.required],
-      endDate: [c?.endDate || '', Validators.required],
-      status: [c?.status || 'Pending'],
-      description: [c?.description || ''],
-    });
-  }
-
-  openAddContract() {
-    this.editMode = false;
-    this.selectedItem = null;
-    this.initContractForm();
-    this.showModal = true;
-  }
-  openEditContract(c: any) {
-    this.editMode = true;
-    this.selectedItem = c;
-    this.initContractForm(c);
-    this.showModal = true;
-  }
-
-  onSubmitContract() {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-    this.saving = true;
-    const val = this.form.value;
-    const call =
-      this.editMode && this.selectedItem
-        ? this.projectSvc.updateContract(
-            this.projectId,
-            this.selectedItem.id,
-            val,
-          )
-        : this.projectSvc.createContract(this.projectId, val);
-    call.subscribe({
-      next: () => {
-        this.saving = false;
-        this.closeModal();
-        this.loadContracts();
-        Swal.fire({
-          icon: 'success',
-          title: this.editMode ? 'Updated!' : 'Created!',
-          timer: 1500,
-          showConfirmButton: false,
-        });
-      },
-      error: (err: any) => {
-        this.saving = false;
-        Swal.fire('Error', err?.error?.message || 'Failed.', 'error');
-      },
-    });
-  }
-
-  deleteContract(c: any) {
-    Swal.fire({
-      title: 'Delete Contract?',
-      text: `Delete "${c.contractNumber || c.contractNo}"?`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      confirmButtonText: 'Yes, delete!',
-    }).then((r) => {
-      if (r.isConfirmed)
-        this.projectSvc.deleteContract(this.projectId, c.id).subscribe({
-          next: () => {
-            this.loadContracts();
-            Swal.fire({
-              icon: 'success',
-              title: 'Deleted!',
-              timer: 1200,
-              showConfirmButton: false,
-            });
-          },
-          error: (err: any) =>
-            Swal.fire('Error', err?.error?.message || 'Failed.', 'error'),
-        });
-    });
   }
 
   // ── PURCHASE ORDERS ──────────────────────────────────────

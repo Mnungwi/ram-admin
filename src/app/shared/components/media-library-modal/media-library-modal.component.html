@@ -56,14 +56,14 @@
           <i class="fa fa-search"></i>
           <input type="text" placeholder="Search media by filename or title..." [(ngModel)]="searchTerm" (input)="onSearch()">
         </div>
-        <div class="text-muted small" *ngIf="totalCount > 0">{{totalCount}} items</div>
+        <div class="text-muted small" *ngIf="totalCount > 0">Showing {{mediaItems.length}} of {{totalCount}}</div>
       </div>
 
       <!-- Main Columns -->
       <div class="library-columns flex-1">
         
         <!-- Left Thumbnails Grid -->
-        <div class="library-grid-column flex-1" (scroll)="loadMore()">
+        <div class="library-grid-column flex-1" (scroll)="onGridScroll($event)">
           <div class="media-thumbnails-grid">
             <div class="thumbnail-card" 
                  *ngFor="let item of mediaItems" 
@@ -77,6 +77,12 @@
               </div>
               <div class="title-overlay" *ngIf="item.title">{{item.title}}</div>
             </div>
+          </div>
+
+          <div *ngIf="hasMore && !loading" class="text-center py-3">
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadMore()">
+              <i class="fa fa-arrow-down mr-1"></i> Load more ({{totalCount - mediaItems.length}} remaining)
+            </button>
           </div>
 
           <div *ngIf="loading" class="text-center py-4">

@@ -1,5 +1,6 @@
-import { Component, OnInit, OnChanges, Input } from '@angular/core';
+import { inject, Component, OnInit, OnChanges, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -22,29 +23,36 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
 import Swal from 'sweetalert2';
+import { AttachmentsComponent } from '../../../../shared/components/attachments/attachments.component';
+import { MaterialBudgetGuardService } from '../../../../core/services/material-budget-guard.service';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { ApprovalProgressComponent } from '../../../../shared/components/approval-progress/approval-progress.component';
+import { buildLpoPdfUrl, downloadLpoExcel, downloadLpoPdf, lpoHasPrices } from '../../../../shared/utils/lpo-document';
 
 @Component({
   selector: 'app-lpo',
   standalone: true,
-  imports: [
+  imports: [ApprovalProgressComponent, 
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     SearchableSelectComponent,
-    CKEditorModule,
-  ],
+    CKEditorModule, AttachmentsComponent],
   templateUrl: './lpo.component.html',
   styleUrls: ['./lpo.component.css'],
 })
 export class LpoComponent implements OnInit, OnChanges {
   ckeditorConfig = CKEDITOR_CONFIG;
   @Input() projectId = '';
+  // opened directly at /projects/:id/<tab> (not inside Procurement) → take the id from the URL
+  private routeRef = inject(ActivatedRoute);
 
   lpos: any[] = [];
   filteredLpos: any[] = [];
   loading = false;
   searchTerm = '';
   statusFilter = '';
+  myTurnOnly = false;
   currentPage = 1;
   pageSize = 10;
   totalPages = 1;
@@ -82,6 +90,21 @@ export class LpoComponent implements OnInit, OnChanges {
   actionLoading = false;
   taxRate = 18;
 
+  // Supplier prices — entered at "Mark as Sent", editable afterwards
+  priceModal: { open: boolean; mode: 'send' | 'edit'; rows: any[]; taxRate: number; comment: string } = {
+    open: false, mode: 'send', rows: [], taxRate: 18, comment: '',
+  };
+  savingPrices = false;
+
+  // Printable LPO preview
+  previewOpen = false;
+  previewUrl: SafeResourceUrl | null = null;
+  private previewRawUrl: string | null = null;
+  previewLoading = false;
+  exporting: '' | 'pdf' | 'excel' = '';
+
+  readonly hasPrices = lpoHasPrices;
+
   get paginatedLpos(): any[] {
     const start = (this.currentPage - 1) * this.pageSize;
     return this.filteredLpos.slice(start, start + this.pageSize);
@@ -90,7 +113,8 @@ export class LpoComponent implements OnInit, OnChanges {
     return this.lpos.length;
   }
   get totalLPOAmount(): number {
-    return this.lpos.reduce((s, l) => s + parseFloat(l.total || l.subtotal || 0), 0);
+    // only LPOs whose supplier prices are known
+    return this.lpos.filter((l) => lpoHasPrices(l)).reduce((s, l) => s + parseFloat(l.total || 0), 0);
   }
   get draftCount() {
     return this.lpos.filter((l) => l.status === 'draft').length;
@@ -108,42 +132,6 @@ export class LpoComponent implements OnInit, OnChanges {
     return this.lpos.filter((l) => ['received', 'partial'].includes(l.status))
       .length;
   }
-  formatUnitPriceInput(event: any, index: number): void {
-    let inputVal = event.target.value || '';
-    const cleanVal = inputVal.replace(/[^0-9.]/g, '');
-    if (!cleanVal) {
-      event.target.value = '';
-      this.itemsArray.at(index).get('unitPrice')?.setValue(null, { emitEvent: false });
-      return;
-    }
-
-    const parts = cleanVal.split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    const formatted = parts.join('.');
-
-    event.target.value = formatted;
-
-    const numeric = parseFloat(cleanVal) || 0;
-  }
-
-  get formSubtotal(): number {
-    return (
-      (this.form?.get('items') as FormArray)?.controls.reduce(
-        (sum, c) =>
-          sum +
-          parseFloat(c.get('quantity')?.value || 0) *
-            parseFloat(c.get('unitPrice')?.value || 0),
-        0,
-      ) || 0
-    );
-  }
-  get formTax(): number {
-    return (this.formSubtotal * this.taxRate) / 100;
-  }
-  get formTotal(): number {
-    return this.formSubtotal + this.formTax;
-  }
-
   constructor(
     private fb: FormBuilder,
     private projectSvc: ProjectService,
@@ -151,10 +139,21 @@ export class LpoComponent implements OnInit, OnChanges {
     private productSvc: ProductService,
     private unitSvc: UnitService,
     public auth: AuthService,
+    private budgetGuard: MaterialBudgetGuardService,
+    private sanitizer: DomSanitizer,
   ) {}
 
   ngOnInit() {
-    if (this.projectId) this.loadAll();
+    if (!this.projectId) {
+      const id = this.routeRef.parent?.snapshot.paramMap.get('id') || this.routeRef.snapshot.paramMap.get('id');
+      if (id) this.projectId = id;
+    }
+    if (this.projectId) {
+      this.loadAll();
+      // ?open=<id> — a link from My Approvals / Store opens that LPO
+      const open = this.routeRef.snapshot.queryParamMap.get('open');
+      if (open) this.loadDetail(open);
+    }
   }
 
   ngOnChanges() {
@@ -280,7 +279,7 @@ export class LpoComponent implements OnInit, OnChanges {
         l.lpoNo?.toLowerCase().includes(s) ||
         (l.supplier?.name || '').toLowerCase().includes(s);
       const matchStatus = !this.statusFilter || l.status === this.statusFilter;
-      return matchSearch && matchStatus;
+      return matchSearch && matchStatus && (!this.myTurnOnly || this.isMyTurn(l));
     });
     this.totalPages = Math.ceil(this.filteredLpos.length / this.pageSize);
     this.currentPage = 1;
@@ -344,10 +343,6 @@ export class LpoComponent implements OnInit, OnChanges {
                     item.quantityOrdered,
                     [Validators.required, Validators.min(0.01)],
                   ],
-                  unitPrice: [
-                    item.unitPrice || '',
-                    [Validators.required, Validators.min(0)],
-                  ],
                   requisitionItemId: [item.id],
                   notes: [item.notes || ''],
                 }),
@@ -376,15 +371,11 @@ export class LpoComponent implements OnInit, OnChanges {
         item?.quantity || '',
         [Validators.required, Validators.min(0.01)],
       ],
-      unitPrice: [
-        item?.unitPrice || '',
-        [Validators.required, Validators.min(0)],
-      ],
       requisitionItemId: [item?.requisitionItemId || null],
       notes: [item?.notes || ''],
     });
 
-    // When product selected — auto-fill description, unit, unitPrice
+    // When product selected — auto-fill description and unit (prices come at "Mark as Sent")
     group.get('productId')?.valueChanges.subscribe((productId) => {
       if (!productId) return;
       const product = this.products.find((p) => p.id === productId);
@@ -393,9 +384,6 @@ export class LpoComponent implements OnInit, OnChanges {
         group
           .get('unit')
           ?.setValue(product.uom?.name || '', { emitEvent: false });
-        group
-          .get('unitPrice')
-          ?.setValue(product.unitPrice || '', { emitEvent: false });
       }
     });
 
@@ -411,12 +399,8 @@ export class LpoComponent implements OnInit, OnChanges {
   removeItem(i: number) {
     if (this.itemsArray.length > 1) this.itemsArray.removeAt(i);
   }
-  getItemAmount(i: number): number {
-    const c = this.itemsArray.at(i);
-    return (
-      parseFloat(c.get('quantity')?.value || 0) *
-      parseFloat(c.get('unitPrice')?.value || 0)
-    );
+  get formTotalQty(): number {
+    return this.itemsArray.controls.reduce((s, c) => s + (parseFloat(c.get('quantity')?.value) || 0), 0);
   }
 
   openAddForm() {
@@ -432,13 +416,19 @@ export class LpoComponent implements OnInit, OnChanges {
     this.view = 'form';
   }
 
-  onSubmit() {
+  async onSubmit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.saving = true;
     const val = { ...this.form.value, taxRate: this.taxRate };
+    // Linganisha na Material Budget kabla ya kuhifadhi
+    const ok = await this.budgetGuard.confirm(this.projectId, val.items || [], {
+      label: 'LPO',
+      excludeLpoId: this.editMode ? this.selectedLPO?.id : undefined,
+    });
+    if (!ok) return;
+    this.saving = true;
     const call =
       this.editMode && this.selectedLPO
         ? this.projectSvc.updateLpo(this.projectId, this.selectedLPO.id, val)
@@ -499,26 +489,30 @@ export class LpoComponent implements OnInit, OnChanges {
     });
   }
 
-  onSubmitFromRN() {
+  async onSubmitFromRN() {
     if (this.rnForm.invalid) {
       this.rnForm.markAllAsTouched();
       return;
     }
-    this.saving = true;
     const val = this.rnForm.value;
-    const unitPrices: any = {};
-    (this.selectedRN?.items || []).forEach((i: any) => {
-      unitPrices[i.id] = i.unitPrice || 0;
-    });
+    const ok = await this.budgetGuard.confirm(
+      this.projectId,
+      (this.selectedRN?.items || []).map((i: any) => ({
+        productId: i.productId,
+        description: i.description,
+        quantity: i.quantityOrdered,
+      })),
+      { label: 'LPO' },
+    );
+    if (!ok) return;
+    this.saving = true;
     this.projectSvc
       .createLpoFromRequisition(this.projectId, val.requisitionId, {
         supplierId: val.supplierId,
         activityId: val.activityId,
         deliveryDate: val.deliveryDate,
-        taxRate: val.taxRate,
         paymentTerms: val.paymentTerms,
         notes: val.notes,
-        unitPrices,
       })
       .subscribe({
         next: (res: any) => {
@@ -589,10 +583,12 @@ export class LpoComponent implements OnInit, OnChanges {
         this.projectSvc
           .approveLpo(this.projectId, lpo.id, { comment: r.value })
           .subscribe({
-            next: () => {
+            next: (res: any) => {
               this.actionLoading = false;
               this.loadDetail(lpo.id);
               this.loadLpos();
+              // more approval levels to go (Workflow Settings) → not approved yet
+              if (res?.data?.approvalProgress) { Swal.fire({ icon: 'info', title: 'Approval recorded', text: res.message, timer: 2600, showConfirmButton: false }); return; }
               Swal.fire({
                 icon: 'success',
                 title: 'Approved!',
@@ -609,38 +605,125 @@ export class LpoComponent implements OnInit, OnChanges {
     });
   }
 
+  /** "Mark as Sent" — enter the supplier's unit prices first */
   sendLpo(lpo: any) {
-    Swal.fire({
-      title: 'Send to Supplier?',
-      input: 'textarea',
-      inputPlaceholder: 'e.g. Sent via email...',
-      icon: 'info',
-      showCancelButton: true,
-      confirmButtonText: 'Mark as Sent!',
-    }).then((r) => {
-      if (r.isConfirmed) {
-        this.actionLoading = true;
-        this.projectSvc
-          .sendLpo(this.projectId, lpo.id, { comment: r.value })
-          .subscribe({
-            next: () => {
-              this.actionLoading = false;
-              this.loadDetail(lpo.id);
-              this.loadLpos();
-              Swal.fire({
-                icon: 'success',
-                title: 'Sent!',
-                timer: 1500,
-                showConfirmButton: false,
-              });
-            },
-            error: (err: any) => {
-              this.actionLoading = false;
-              Swal.fire('Error', err?.error?.message || 'Failed.', 'error');
-            },
-          });
-      }
+    this.openPriceModal(lpo, 'send');
+  }
+
+  editPrices(lpo: any) {
+    this.openPriceModal(lpo, 'edit');
+  }
+
+  canEditPrices(l: any) {
+    // after sending; before that, prices are entered in the Send step itself
+    return ['sent', 'partial', 'received'].includes(l?.status) && this.act(l, 'prices');
+  }
+
+  private openPriceModal(lpo: any, mode: 'send' | 'edit') {
+    const items = [...(lpo.items || [])].sort((a: any, b: any) => (a.serialNo || 0) - (b.serialNo || 0));
+    this.priceModal = {
+      open: true,
+      mode,
+      taxRate: lpo.taxRate != null ? +lpo.taxRate : 18,
+      comment: '',
+      rows: items.map((i: any) => {
+        // existing price, else the product's catalogue price as a starting point
+        const catalogue = this.products.find((p) => p.id === i.productId)?.unitPrice;
+        const price = +i.unitPrice > 0 ? +i.unitPrice : +catalogue > 0 ? +catalogue : null;
+        return { id: i.id, serialNo: i.serialNo, description: i.description, unit: i.unit, quantity: +i.quantity || 0, unitPrice: price };
+      }),
+    };
+  }
+
+  closePriceModal() {
+    if (!this.savingPrices) this.priceModal.open = false;
+  }
+
+  priceRowAmount(r: any): number {
+    return (+r.quantity || 0) * (+r.unitPrice || 0);
+  }
+  get priceSubtotal(): number {
+    return this.priceModal.rows.reduce((s, r) => s + this.priceRowAmount(r), 0);
+  }
+  get priceTax(): number {
+    return (this.priceSubtotal * (+this.priceModal.taxRate || 0)) / 100;
+  }
+  get priceTotal(): number {
+    return this.priceSubtotal + this.priceTax;
+  }
+  get pricesComplete(): boolean {
+    return this.priceModal.rows.length > 0 && this.priceModal.rows.every((r) => +r.unitPrice > 0);
+  }
+
+  savePrices() {
+    if (!this.pricesComplete || this.savingPrices) return;
+    const lpo = this.selectedLPO;
+    const prices: Record<string, number> = {};
+    this.priceModal.rows.forEach((r) => (prices[r.id] = +r.unitPrice));
+    const body = { prices, taxRate: +this.priceModal.taxRate || 0, comment: this.priceModal.comment || undefined };
+    const send = this.priceModal.mode === 'send';
+    this.savingPrices = true;
+    (send ? this.projectSvc.sendLpo(this.projectId, lpo.id, body) : this.projectSvc.updateLpoPrices(this.projectId, lpo.id, body)).subscribe({
+      next: () => {
+        this.savingPrices = false;
+        this.priceModal.open = false;
+        this.loadDetail(lpo.id);
+        this.loadLpos();
+        Swal.fire({ icon: 'success', title: send ? 'Sent to supplier!' : 'Prices updated', timer: 1500, showConfirmButton: false });
+      },
+      error: (err: any) => {
+        this.savingPrices = false;
+        Swal.fire('Error', err?.error?.message || 'Failed.', 'error');
+      },
     });
+  }
+
+  // ── Preview / export ────────────────────────────────────────────────────
+  async openPreview() {
+    if (!this.selectedLPO) return;
+    this.previewOpen = true;
+    this.previewLoading = true;
+    try {
+      this.revokePreview();
+      this.previewRawUrl = await buildLpoPdfUrl(this.selectedLPO);
+      this.previewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.previewRawUrl);
+    } catch (e: any) {
+      this.previewOpen = false;
+      Swal.fire('Error', e?.message || 'Could not build the LPO preview.', 'error');
+    } finally {
+      this.previewLoading = false;
+    }
+  }
+
+  closePreview() {
+    this.previewOpen = false;
+    this.revokePreview();
+  }
+
+  private revokePreview() {
+    if (this.previewRawUrl) URL.revokeObjectURL(this.previewRawUrl);
+    this.previewRawUrl = null;
+    this.previewUrl = null;
+  }
+
+  async exportPdf() {
+    if (!this.selectedLPO || this.exporting) return;
+    this.exporting = 'pdf';
+    try {
+      await downloadLpoPdf(this.selectedLPO);
+    } finally {
+      this.exporting = '';
+    }
+  }
+
+  exportExcel() {
+    if (!this.selectedLPO || this.exporting) return;
+    this.exporting = 'excel';
+    try {
+      downloadLpoExcel(this.selectedLPO);
+    } finally {
+      this.exporting = '';
+    }
   }
 
   openReceiveModal() {
@@ -808,26 +891,29 @@ export class LpoComponent implements OnInit, OnChanges {
       maximumFractionDigits: 0,
     }).format(n || 0);
   }
-  canSubmit(l: any) {
-    return l.status === 'draft';
+  // Buttons come from the API (`myActions`): right status + this user's step
+  // permission + creator rules. Admins get every step.
+  private act(l: any, action: string): boolean {
+    return Array.isArray(l?.myActions) && l.myActions.includes(action);
   }
-  canApprove(l: any) {
-    return l.status === 'submitted';
+  canSubmit(l: any) { return this.act(l, 'submit'); }
+  canApprove(l: any) { return this.act(l, 'approve'); }
+  canSend(l: any) { return this.act(l, 'send'); }
+  canReceive(l: any) { return this.act(l, 'receive'); }
+  canEdit(l: any) { return this.act(l, 'edit'); }
+  canDelete(l: any) { return this.act(l, 'delete'); }
+  canCancel(l: any) { return this.act(l, 'cancel'); }
+
+  /** LPOs waiting for MY step */
+  isMyTurn(l: any): boolean {
+    return ['submit', 'approve', 'send', 'receive'].some((a) => this.act(l, a));
   }
-  canSend(l: any) {
-    return l.status === 'approved';
+  get myTurnCount(): number {
+    return this.lpos.filter((l) => this.isMyTurn(l)).length;
   }
-  canReceive(l: any) {
-    return ['sent', 'partial'].includes(l.status);
-  }
-  canEdit(l: any) {
-    return l.status === 'draft';
-  }
-  canDelete(l: any) {
-    return ['draft', 'cancelled'].includes(l.status);
-  }
-  canCancel(l: any) {
-    return !['received', 'paid', 'cancelled'].includes(l.status);
+  toggleMyTurn(): void {
+    this.myTurnOnly = !this.myTurnOnly;
+    this.applyFilters();
   }
   changePage(p: number) {
     if (p >= 1 && p <= this.totalPages) this.currentPage = p;

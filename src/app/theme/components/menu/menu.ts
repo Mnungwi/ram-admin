@@ -9,39 +9,42 @@ import { Menu } from './menu.model';
 // including super_admin.
 export const verticalMenuItems = [
   // Dashboard — always visible, no gate.
-  new Menu(1, 'Dashboard', '/', null, 'dashboard', null, false, 0),
+  new Menu(1, 'Dashboard', '/', null, 'gauge-high', null, false, 0),
   new Menu(2, 'Clients', '/clients', null, 'user-group', 'client:view', false, 0),
   // Projects
-  new Menu(10, 'Projects', null, null, 'domain', null, true, 0),
-  new Menu(11, 'All Projects', '/projects', null, 'list', 'project:view', false, 10),
+  new Menu(10, 'Projects', null, null, 'building', null, true, 0),
+  new Menu(11, 'All Projects', '/projects', null, 'list-ul', 'project:view', false, 10),
   new Menu(
     12,
     'New Project',
     '/projects/new',
     null,
-    'add_circle_outline',
+    'circle-plus',
     'project:create',
     false,
     10,
   ),
 
+  // Events & activity log (kalenda) — kila aliyeingia anaona events alizoruhusiwa
+  new Menu(70, 'Events & Calendar', '/events', null, 'calendar-days', null, false, 0),
+
   // Letters
-  new Menu(20, 'Letters', null, null, 'email', null, true, 0),
-  new Menu(21, 'All Letters', '/letters', null, 'list', 'letter:view', false, 20),
+  new Menu(20, 'Letters', null, null, 'envelope', null, true, 0),
+  new Menu(21, 'All Letters', '/letters', null, 'list-ul', 'letter:view', false, 20),
   new Menu(22, 'My Inbox', '/letters/inbox', null, 'inbox', 'letter:view', false, 20),
-  new Menu(23, 'Compose', '/letters/new', null, 'create', 'letter:create', false, 20),
+  new Menu(23, 'Compose', '/letters/new', null, 'pen-to-square', 'letter:create', false, 20),
   new Menu(24, 'Letter Template', '/letter-template', null, 'palette', 'settings:update', false, 20),
 
   // Store
   new Menu(30, 'Store', null, null, 'store', null, true, 0),
-  new Menu(31, 'Overview', '/store', null, 'dashboard', 'store:view', false, 30),
-  new Menu(32, 'Items', '/store/items', null, 'inventory_2', 'store:view', false, 30),
+  new Menu(31, 'Overview', '/store', null, 'chart-pie', 'store:view', false, 30),
+  new Menu(32, 'Items', '/store/items', null, 'boxes-stacked', 'store:view', false, 30),
   new Menu(
     33,
     'Receive (GRN)',
     '/store/receive',
     null,
-    'move_to_inbox',
+    'truck-ramp-box',
     'store:receive',
     false,
     30,
@@ -51,26 +54,26 @@ export const verticalMenuItems = [
     'All GRNs',
     '/store/receipts',
     null,
-    'receipt_long',
+    'receipt',
     'store:view',
     false,
     30,
   ),
-  new Menu(35, 'Issue (MIN)', '/store/issue', null, 'outbox', 'store:issue', false, 30),
+  new Menu(35, 'Issue (MIN)', '/store/issue', null, 'dolly', 'store:issue', false, 30),
   new Menu(
     36,
     'All MINs',
     '/store/issues',
     null,
-    'assignment',
+    'clipboard-list',
     'store:view',
     false,
     30,
   ),
 
   // Procurement
-  new Menu(40, 'Procurement', null, null, 'local_shipping', null, true, 0),
-  new Menu(41, 'Suppliers', '/suppliers', null, 'business', 'supplier:view', false, 40),
+  new Menu(40, 'Procurement', null, null, 'truck-fast', null, true, 0),
+  new Menu(41, 'Suppliers', '/suppliers', null, 'handshake', 'supplier:view', false, 40),
 
   // Administration
   new Menu(
@@ -78,19 +81,19 @@ export const verticalMenuItems = [
     'Administration',
     null,
     null,
-    'admin_panel_settings',
+    'user-shield',
     null,
     true,
     0,
   ),
-  new Menu(51, 'Users', '/users', null, 'people', 'user:view', false, 50),
+  new Menu(51, 'Users', '/users', null, 'users', 'user:view', false, 50),
 
   new Menu(
     52,
     'Project Phases',
     '/phase',
     null,
-    'account_tree',
+    'sitemap',
     'project:view',
     false,
     50,
@@ -100,25 +103,28 @@ export const verticalMenuItems = [
     'Activity Types',
     '/activity-types',
     null,
-    'category',
+    'tags',
     'activity_type:view',
     false,
     50,
   ),
-  new Menu(54, 'Roles', '/roles', null, 'security', 'role:view', false, 50),
-  new Menu(59, 'Audit Logs', '/audit-logs', null, 'history', 'audit:view', false, 50),
+  new Menu(54, 'Roles', '/roles', null, 'shield-halved', 'role:view', false, 50),
+  new Menu(71, 'Stakeholders', '/stakeholders', null, 'address-book', 'stakeholder:view', false, 50),
+  new Menu(69, 'Workflow Settings', '/workflow-settings', null, 'diagram-project', 'role:view', false, 50),
+  new Menu(59, 'Audit Logs', '/audit-logs', null, 'clock-rotate-left', 'audit:view', false, 50),
   new Menu(66, 'Appearance', '/appearance', null, 'palette', 'settings:update', false, 50),
   // NOTE: id was previously 53 too (a duplicate of Activity Types, above) —
   // duplicate DOM ids (#link53) broke MenuService.setActiveLink/getActiveLink
   // for whichever item rendered second. Renumbered to a free id (67).
-  new Menu(67, 'Settings', '/settings', null, 'settings', 'settings:view', false, 50),
-  new Menu(55, 'Products', '/products', null, 'inventory_2', 'product:view', false, 50),
+  new Menu(67, 'Settings', '/settings', null, 'gear', 'settings:view', false, 50),
+  new Menu(72, 'SMS Settings', '/sms-settings', null, 'comment-sms', 'settings:view', false, 50),
+  new Menu(55, 'Products', '/products', null, 'cubes', 'product:view', false, 50),
   new Menu(
     56,
     'Technicians',
     '/technicians',
     null,
-    'engineering',
+    'helmet-safety',
     'technician:view',
     false,
     50,
@@ -133,12 +139,13 @@ export const verticalMenuItems = [
     false,
     50,
   ),
+  new Menu(68, 'Job Rates', '/job-rates', null, 'person-digging', 'finance:view', false, 50),
   new Menu(
     57,
     'Expense Categories',
     '/expense-categories',
     null,
-    'sell', // au 'category'
+    'tag', // au 'category'
     // Was 'expense-category:view' — that permission is never seeded/granted
     // to any role (no EXPENSE_CATEGORY_* entry in backend PERMISSIONS), so
     // it would have hidden this item from literally everyone once filtering
@@ -151,12 +158,12 @@ export const verticalMenuItems = [
   // now gated on the real website:view/website:update permissions added to
   // backend/src/config/permissions.js. Contact Inbox keeps its own separate
   // inquiry:view (customer messages, not website content).
-  new Menu(60, 'Website Manager', null, null, 'web', null, true, 0),
-  new Menu(61, 'Public Projects', '/website-projects', null, 'list_alt', 'website:view', false, 60),
-  new Menu(62, 'Website Gallery', '/website-gallery', null, 'collections', 'website:view', false, 60),
-  new Menu(63, 'Page SEO Config', '/website-seo', null, 'language', 'website:view', false, 60),
-  new Menu(64, 'General Content CMS', '/website-content', null, 'article', 'website:view', false, 60),
-new Menu(65, 'Contact Inbox', '/contact-inbox', null, 'mail', 'inquiry:view', false, 60),
+  new Menu(60, 'Website Manager', null, null, 'globe', null, true, 0),
+  new Menu(61, 'Public Projects', '/website-projects', null, 'rectangle-list', 'website:view', false, 60),
+  new Menu(62, 'Website Gallery', '/website-gallery', null, 'images', 'website:view', false, 60),
+  new Menu(63, 'Page SEO Config', '/website-seo', null, 'magnifying-glass-chart', 'website:view', false, 60),
+  new Menu(64, 'General Content CMS', '/website-content', null, 'newspaper', 'website:view', false, 60),
+new Menu(65, 'Contact Inbox', '/contact-inbox', null, 'envelope-open-text', 'inquiry:view', false, 60),
 ];
 // export const verticalMenuItems = [
 //     new Menu (1, 'ADMIN_NAV.DASHBOARD', '/', null, 'tachometer', null, false, 0),

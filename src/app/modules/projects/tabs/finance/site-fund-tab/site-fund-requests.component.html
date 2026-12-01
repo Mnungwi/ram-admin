@@ -1,0 +1,309 @@
+<div class="card mb-3 sfr-card">
+  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div>
+      <h6 class="fw-600 mb-0"><i class="fa fa-file-signature me-2 text-primary"></i>Spending Requests</h6>
+      <div class="text-muted small">Storekeepers list what they will pay (technicians, supplier invoices, other expenses) and get approval before spending.</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <div class="btn-group btn-group-sm">
+        <button class="btn" [class.btn-dark]="statusFilter === ''" [class.btn-outline-secondary]="statusFilter !== ''" (click)="setFilter('')">All</button>
+        <button class="btn" [class.btn-warning]="statusFilter === 'Pending'" [class.btn-outline-secondary]="statusFilter !== 'Pending'" (click)="setFilter('Pending')">
+          Pending @if (counts.Pending) { <span class="badge bg-danger ms-1">{{ counts.Pending }}</span> }
+        </button>
+        <button class="btn" [class.btn-success]="statusFilter === 'Approved'" [class.btn-outline-secondary]="statusFilter !== 'Approved'" (click)="setFilter('Approved')">Approved</button>
+        <button class="btn" [class.btn-danger]="statusFilter === 'Rejected'" [class.btn-outline-secondary]="statusFilter !== 'Rejected'" (click)="setFilter('Rejected')">Rejected</button>
+      </div>
+      @if (canRequest) {
+        <button class="btn btn-primary btn-sm" (click)="openForm()"><i class="fa fa-plus me-1"></i> Request to Spend</button>
+      }
+    </div>
+  </div>
+
+  @if (authz) {
+    <div class="px-3 pt-3">
+      <div class="sfr-authz">
+        <div><span>Received</span><b class="text-success">{{ money(authz.received) }}</b></div>
+        <div><span>Approved to spend</span><b class="text-primary">{{ money(authz.approved) }}</b></div>
+        <div><span>Awaiting approval</span><b class="text-warning">{{ money(authz.pending) }}</b></div>
+        <div><span>Spent (recorded)</span><b>{{ money(authz.spent) }}</b></div>
+        <div><span>Available to request</span><b [class.text-danger]="authz.available < 0">{{ money(authz.available) }}</b></div>
+      </div>
+      @if (authz.unauthorized > 0) {
+        <div class="alert alert-danger d-flex align-items-start gap-2 mt-2 mb-0 py-2 small">
+          <i class="fa fa-triangle-exclamation mt-1"></i>
+          <div>
+            <b>Unauthorized spending: {{ money(authz.unauthorized) }} TZS.</b>
+            Recorded spending ({{ money(authz.spent) }}) is more than what was approved ({{ money(authz.approved) }}).
+            @if (authz.rejectedCount) { {{ authz.rejectedCount }} request(s) were rejected. }
+            This is shown on the dashboard until it is covered by an approved request.
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <thead>
+        <tr><th>No.</th><th>Storekeeper</th><th>Purpose</th><th class="text-center">Items</th><th class="text-end">Amount (TZS)</th><th>Status</th><th>Requested</th><th></th></tr>
+      </thead>
+      <tbody>
+        @if (loading) {
+          <tr><td colspan="8" class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>
+        } @else {
+          @for (r of requests; track r.id) {
+            <tr>
+              <td class="fw-600 text-nowrap"><a href="javascript:void(0)" (click)="viewing = r">{{ r.requestNo }}</a></td>
+              <td class="text-nowrap">{{ personName(r.storekeeper) }}</td>
+              <td style="max-width:280px">
+                <div class="text-truncate" [title]="r.purpose">{{ r.purpose }}</div>
+                @if (r.status === 'Rejected' && r.reviewComment) { <div class="small text-danger text-truncate" [title]="r.reviewComment">✗ {{ r.reviewComment }}</div> }
+              </td>
+              <td class="text-center">{{ r.items?.length || 0 }}</td>
+              <td class="text-end fw-600">{{ money(r.totalAmount) }}</td>
+              <td><span class="badge" [ngClass]="statusClass(r.status)">{{ r.status }}</span><div><app-approval-progress [progress]="r.approvalProgress"></app-approval-progress></div></td>
+              <td class="small text-nowrap">{{ fmtDate(r.createdAt) }}</td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-xs btn-outline-secondary me-1" title="View" (click)="viewing = r"><i class="fa fa-eye"></i></button>
+                @if (act(r, 'approve')) {
+                  <button class="btn btn-xs btn-success me-1" title="Approve" (click)="approve(r)"><i class="fa fa-check"></i></button>
+                  <button class="btn btn-xs btn-danger me-1" title="Reject" (click)="reject(r)"><i class="fa fa-times"></i></button>
+                }
+                @if (canCancel(r)) {
+                  <button class="btn btn-xs btn-outline-danger" title="Cancel request" (click)="cancel(r)"><i class="fa fa-ban"></i></button>
+                }
+              </td>
+            </tr>
+          }
+          @if (!requests.length) {
+            <tr><td colspan="8" class="text-center text-muted py-4">No spending requests{{ statusFilter ? ' (' + statusFilter.toLowerCase() + ')' : '' }}.</td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- VIEW REQUEST -->
+@if (viewing) {
+  <div style="position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1050;backdrop-filter:blur(2px)" (click)="viewing = null"></div>
+  <div style="position:fixed;inset:0;z-index:1055;display:flex;align-items:center;justify-content:center;padding:20px;pointer-events:none">
+    <div class="bg-white shadow-lg" style="max-width:820px;width:100%;max-height:90vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;pointer-events:auto">
+      <div class="px-4 py-3 d-flex justify-content-between align-items-center border-bottom">
+        <div>
+          <h6 class="fw-bold mb-0">{{ viewing.requestNo }} <span class="badge ms-2" [ngClass]="statusClass(viewing.status)">{{ viewing.status }}</span></h6>
+          <app-approval-progress [progress]="viewing.approvalProgress"></app-approval-progress>
+          <div class="small text-muted">{{ personName(viewing.storekeeper) }} · requested {{ fmtDate(viewing.createdAt) }}@if (viewing.requestedBy && viewing.requestedById !== viewing.storekeeperUserId) { by {{ personName(viewing.requestedBy) }} }</div>
+        </div>
+        <button class="btn btn-sm btn-light" (click)="viewing = null"><i class="fa fa-times"></i></button>
+      </div>
+      <div class="p-4" style="overflow-y:auto">
+        <div class="mb-3"><div class="small text-muted">Purpose</div><div class="fw-600">{{ viewing.purpose }}</div></div>
+        @if (viewing.neededBy) { <div class="mb-3 small"><span class="text-muted">Needed by:</span> {{ fmtDate(viewing.neededBy) }}</div> }
+        <table class="table table-sm">
+          <thead><tr><th>#</th><th>Type</th><th>Paid to</th><th>Details</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>
+            @for (it of viewing.items; track it.id; let i = $index) {
+              <tr>
+                <td>{{ i + 1 }}</td>
+                <td class="text-nowrap"><i class="fa me-1 text-muted" [ngClass]="typeIcon(it.type)"></i>{{ typeLabel(it.type) }}</td>
+                <td>{{ itemPayee(it) }}</td>
+                <td class="small">
+                  {{ it.description }}
+                  @if (it.invoice) { <div class="text-muted">Invoice {{ it.invoice.invoiceNo }}</div> }
+                  @if (it.reference) { <div class="text-muted">Ref: {{ it.reference }}</div> }
+                </td>
+                <td class="text-end fw-600">{{ money(it.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot><tr><td colspan="4" class="text-end fw-bold">Total</td><td class="text-end fw-bold">{{ money(viewing.totalAmount) }} TZS</td></tr></tfoot>
+        </table>
+        @if (viewing.notes) { <div class="small"><span class="text-muted">Notes:</span> {{ viewing.notes }}</div> }
+        @if (viewing.reviewedBy) {
+          <div class="alert py-2 small mt-3 mb-0" [class.alert-success]="viewing.status === 'Approved'" [class.alert-danger]="viewing.status === 'Rejected'">
+            <b>{{ viewing.status }}</b> by {{ personName(viewing.reviewedBy) }} on {{ fmtDate(viewing.reviewedAt) }}
+            @if (viewing.reviewComment) { — {{ viewing.reviewComment }} }
+          </div>
+        }
+      </div>
+      @if (viewing.status === 'Pending') {
+        <div class="px-4 py-3 border-top bg-light d-flex justify-content-end gap-2">
+          @if (canCancel(viewing)) { <button class="btn btn-sm btn-outline-danger" (click)="cancel(viewing)">Cancel request</button> }
+          @if (act(viewing, 'approve')) {
+            <button class="btn btn-sm btn-danger" (click)="reject(viewing)"><i class="fa fa-times me-1"></i>Reject</button>
+            <button class="btn btn-sm btn-success" (click)="approve(viewing)"><i class="fa fa-check me-1"></i>Approve</button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}
+
+<!-- NEW REQUEST -->
+@if (showForm) {
+  <div style="position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1050;backdrop-filter:blur(2px)" (click)="closeForm()"></div>
+  <div style="position:fixed;inset:0;z-index:1055;display:flex;align-items:center;justify-content:center;padding:20px;pointer-events:none">
+    <div class="bg-white shadow-lg" style="max-width:1000px;width:100%;max-height:92vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;pointer-events:auto">
+      <div class="px-4 py-3 d-flex justify-content-between align-items-center bg-primary text-white">
+        <div>
+          <h6 class="fw-bold mb-0 text-white">Request to Spend Site Fund</h6>
+          <div class="small" style="opacity:.85">List what you will pay. You may only spend after this request is approved.</div>
+        </div>
+        <button class="btn btn-sm btn-light" (click)="closeForm()"><i class="fa fa-times"></i></button>
+      </div>
+
+      <div class="p-4" style="overflow-y:auto;flex:1">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label">Storekeeper <span class="text-danger">*</span></label>
+            <select class="form-control" [(ngModel)]="formSk" (ngModelChange)="loadFormAuthz()" [disabled]="!canPickStorekeeper">
+              <option value="">Select storekeeper...</option>
+              @for (sk of storekeepers; track sk.id) {
+                <option [value]="sk.userId">{{ sk.user?.firstName }} {{ sk.user?.lastName }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Purpose <span class="text-danger">*</span></label>
+            <input class="form-control" [(ngModel)]="purpose" maxlength="500" placeholder="e.g. Week 14 — plastering labour and cement invoice">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Needed by</label>
+            <input type="date" class="form-control" [(ngModel)]="neededBy">
+          </div>
+        </div>
+
+        @if (formAuthz) {
+          <div class="sfr-authz mb-3">
+            <div><span>Received</span><b class="text-success">{{ money(formAuthz.received) }}</b></div>
+            <div><span>Already approved</span><b>{{ money(formAuthz.approved) }}</b></div>
+            <div><span>Awaiting approval</span><b>{{ money(formAuthz.pending) }}</b></div>
+            <div><span>Available to request</span><b class="text-primary">{{ money(formAuthz.available) }}</b></div>
+          </div>
+        }
+
+        @for (it of items; track it; let i = $index) {
+          <div class="sfr-item">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="sfr-num">{{ i + 1 }}</span>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn" [class.btn-primary]="it.type === 'technician'" [class.btn-outline-secondary]="it.type !== 'technician'" (click)="changeType(it, 'technician')"><i class="fa fa-helmet-safety me-1"></i>Technician</button>
+                  <button type="button" class="btn" [class.btn-primary]="it.type === 'supplier'" [class.btn-outline-secondary]="it.type !== 'supplier'" (click)="changeType(it, 'supplier')"><i class="fa fa-truck me-1"></i>Supplier / Invoice</button>
+                  <button type="button" class="btn" [class.btn-primary]="it.type === 'expense'" [class.btn-outline-secondary]="it.type !== 'expense'" (click)="changeType(it, 'expense')"><i class="fa fa-receipt me-1"></i>Other</button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)" [disabled]="items.length === 1"><i class="fa fa-trash"></i></button>
+            </div>
+
+            @switch (it.type) {
+              @case ('technician') {
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Technician *</label>
+                    <app-searchable-select [options]="technicianOptions" [(ngModel)]="it.technicianId" placeholder="Choose technician..."></app-searchable-select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Job (optional)</label>
+                    <app-searchable-select [options]="jobOptions" [(ngModel)]="it.jobRateId" (valueChange)="onJobChange(it)" [clearable]="true" placeholder="Choose job..."></app-searchable-select>
+                  </div>
+                  @if (it.jobRateId) {
+                    <div class="col-md-2">
+                      <label class="form-label small mb-1">Qty{{ jobUnit(it) ? ' (' + jobUnit(it) + ')' : '' }} *</label>
+                      <input type="number" min="0" class="form-control form-control-sm" [(ngModel)]="it.quantity" (ngModelChange)="recalc(it)">
+                    </div>
+                    <div class="col-md-2">
+                      <label class="form-label small mb-1">Rate</label>
+                      <input type="number" min="0" class="form-control form-control-sm" [(ngModel)]="it.unitRate" (ngModelChange)="recalc(it)">
+                    </div>
+                  }
+                  <div class="col-md-8">
+                    <input class="form-control form-control-sm" [(ngModel)]="it.description" placeholder="Description (optional)">
+                  </div>
+                  <div class="col-md-4">
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">TZS</span>
+                      <input type="number" min="0" class="form-control fw-600" [(ngModel)]="it.amount" [readonly]="!!it.jobRateId" placeholder="Amount">
+                    </div>
+                  </div>
+                </div>
+              }
+              @case ('supplier') {
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Supplier *</label>
+                    <app-searchable-select [options]="supplierOptions" [(ngModel)]="it.supplierId" (valueChange)="onSupplierChange(it)" placeholder="Choose supplier..."></app-searchable-select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Invoice (optional)</label>
+                    <app-searchable-select [options]="invoiceOptionsFor(it)" [(ngModel)]="it.invoiceId" (valueChange)="onInvoiceChange(it)" [clearable]="true" placeholder="Approved invoice..."></app-searchable-select>
+                    @if (invoiceBalance(it) !== null) { <div class="small text-muted mt-1">Balance: {{ money(invoiceBalance(it)) }} TZS</div> }
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Reference</label>
+                    <input class="form-control form-control-sm" [(ngModel)]="it.reference" maxlength="100" placeholder="Delivery note / receipt no.">
+                  </div>
+                  <div class="col-md-8">
+                    <input class="form-control form-control-sm" [(ngModel)]="it.description" placeholder="Description (optional)">
+                  </div>
+                  <div class="col-md-4">
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">TZS</span>
+                      <input type="number" min="0" class="form-control fw-600" [(ngModel)]="it.amount" placeholder="Amount">
+                    </div>
+                  </div>
+                </div>
+              }
+              @default {
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Category</label>
+                    <app-searchable-select [options]="categoryOptions" [(ngModel)]="it.categoryId" [clearable]="true" placeholder="Choose category..."></app-searchable-select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Description *</label>
+                    <input class="form-control form-control-sm" [(ngModel)]="it.description" placeholder="e.g. Transport of sand">
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small mb-1">Amount *</label>
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">TZS</span>
+                      <input type="number" min="0" class="form-control fw-600" [(ngModel)]="it.amount">
+                    </div>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="addItem('technician')"><i class="fa fa-plus me-1"></i>Technician</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="addItem('supplier')"><i class="fa fa-plus me-1"></i>Supplier / Invoice</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="addItem('expense')"><i class="fa fa-plus me-1"></i>Other expense</button>
+        </div>
+
+        <div>
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" rows="2" [(ngModel)]="notes" placeholder="Anything the approver should know"></textarea>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-top bg-light d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+          <span class="text-muted me-2">Total requested:</span>
+          <span class="fs-5 fw-bold" [class.text-danger]="overAvailable">{{ money(total) }} TZS</span>
+          @if (overAvailable) { <div class="small text-danger">More than the {{ money(formAuthz.available) }} TZS available to request.</div> }
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-secondary btn-sm" (click)="closeForm()">Cancel</button>
+          <button class="btn btn-primary btn-sm" (click)="submit()" [disabled]="saving || overAvailable">
+            @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
+            Submit for Approval
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

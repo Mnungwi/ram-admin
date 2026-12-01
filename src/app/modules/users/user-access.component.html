@@ -1,0 +1,176 @@
+@if (loading) {
+  <div class="ua-loading"><div class="spinner-border text-primary"></div></div>
+} @else if (data) {
+  <!-- HEADER -->
+  <section class="ua-hero">
+    <div class="ua-avatar">{{ initials() }}</div>
+    <div class="ua-who">
+      <h4>{{ data.user.firstName }} {{ data.user.lastName }}
+        @if (!data.user.isActive) { <span class="ua-pill grey">Inactive</span> }
+      </h4>
+      <div class="ua-sub">{{ data.user.jobTitle || 'User' }} · {{ data.user.email }}</div>
+      <div class="ua-roles">
+        @for (r of globalRoles; track r.id) {
+          <span class="ua-role" [style.--rc]="r.color || '#6366f1'"><i class="fa fa-user-shield"></i>{{ r.name }}</span>
+        }
+        @for (r of projectRoles; track r.id + r.projectId) {
+          <span class="ua-role scoped" [style.--rc]="r.color || '#0ea5e9'" [title]="'Only in ' + r.projectName"><i class="fa fa-building"></i>{{ r.name }} · {{ r.projectName }}</span>
+        }
+        @if (!data.roles.length) { <span class="ua-role" style="--rc:#94a3b8">No role</span> }
+      </div>
+    </div>
+    <div class="ua-stats">
+      <div class="ua-stat" [class.all]="data.viewAll">
+        <i class="fa" [ngClass]="data.viewAll ? 'fa-globe' : 'fa-diagram-project'"></i>
+        <b>{{ data.viewAll ? 'All projects' : 'Assigned only' }}</b>
+        <span>{{ projectCounts.full }} full · {{ projectCounts.summary }} summary · {{ projectCounts.none }} hidden</span>
+      </div>
+      <div class="ua-stat">
+        <i class="fa fa-sliders"></i>
+        <b>{{ data.overrides.global + data.overrides.project }} personal</b>
+        <span>{{ data.overrides.global }} system-wide · {{ data.overrides.project }} per project</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="ua-explain">
+    <i class="fa fa-circle-info"></i>
+    <div>
+      The <b>role</b> decides what this person can do. Here you can <b class="t-allow">allow</b> extra things or <b class="t-deny">deny</b> things the role gives —
+      for the whole system, or for one project only. <b>Deny always wins.</b> Two people with the same role can have different access.
+      @if (isSelf) { <div class="ua-self"><i class="fa fa-triangle-exclamation me-1"></i>This is your own account — another administrator must change your access.</div> }
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="ua-tabs">
+    <button [class.active]="tab === 'projects'" (click)="setTab('projects')"><i class="fa fa-building me-1"></i>Projects <span>{{ data.projects.length }}</span></button>
+    <button [class.active]="tab === 'permissions'" (click)="setTab('permissions')"><i class="fa fa-key me-1"></i>Permissions @if (totalChanged) { <span class="hot">{{ totalChanged }} changed</span> }</button>
+    <a class="ua-back" routerLink="/users"><i class="fa fa-arrow-left me-1"></i>All users</a>
+  </div>
+
+  <!-- ══ PROJECTS ══ -->
+  @if (tab === 'projects') {
+    <div class="ua-card">
+      <div class="ua-toolbar">
+        <div class="ua-search"><i class="fa fa-magnifying-glass"></i><input [(ngModel)]="projectSearch" placeholder="Search projects…"></div>
+        <div class="ua-legend">
+          @for (l of levels; track l.key) { <span [title]="l.hint"><i class="fa {{ l.icon }} me-1"></i>{{ l.label }}: {{ l.hint }}</span> }
+        </div>
+      </div>
+      <div class="ua-projects">
+        @for (p of filteredProjects; track p.id) {
+          <div class="ua-proj" [class.lvl-full]="p.level === 'full'" [class.lvl-summary]="p.level === 'summary'" [class.lvl-none]="p.level === 'none'">
+            <div class="ua-proj-info">
+              <div class="ua-proj-name">
+                <span class="ua-dot"></span>
+                <b>{{ p.name }}</b> <small>{{ p.projectCode }}</small>
+              </div>
+              <div class="ua-via">
+                @for (v of p.via; track v) { <span><i class="fa fa-link me-1"></i>{{ v }}</span> }
+                @if (!p.via.length && data.viewAll && !p.explicit) { <span><i class="fa fa-globe me-1"></i>All-projects permission</span> }
+                @if (!p.via.length && !data.viewAll && !p.explicit) { <span class="muted">Not assigned</span> }
+                @if (p.explicit) { <span class="manual"><i class="fa fa-hand-pointer me-1"></i>Set manually</span> }
+              </div>
+            </div>
+            <div class="ua-proj-now">
+              <span class="ua-level {{ p.level }}">
+                <i class="fa" [ngClass]="p.level === 'full' ? 'fa-eye' : p.level === 'summary' ? 'fa-lock' : 'fa-eye-slash'"></i>{{ levelLabel(p.level) }}
+              </span>
+            </div>
+            <div class="ua-seg" [class.disabled]="!canEdit">
+              @for (l of levels; track l.key) {
+                <button [class.active]="selectedLevel(p) === l.key" [class]="'k-' + l.key" [disabled]="!canEdit || savingProject === p.id" (click)="setLevel(p, l.key)" [title]="l.hint">
+                  <i class="fa {{ l.icon }}"></i><span>{{ l.label }}</span>
+                </button>
+              }
+            </div>
+            <button class="ua-more" title="Permissions inside this project" (click)="openProjectPermissions(p)"><i class="fa fa-key"></i></button>
+          </div>
+        }
+        @if (!filteredProjects.length) { <div class="ua-empty">No projects found.</div> }
+      </div>
+    </div>
+  }
+
+  <!-- ══ PERMISSIONS ══ -->
+  @if (tab === 'permissions') {
+    <div class="ua-card">
+      <div class="ua-toolbar">
+        <div class="ua-scope">
+          <label><i class="fa fa-crosshairs me-1"></i>Applies to</label>
+          <select [(ngModel)]="scope" (ngModelChange)="onScopeChange()">
+            <option value="">Whole system (all projects)</option>
+            @for (p of data.projects; track p.id) { <option [value]="p.id">Only in: {{ p.projectCode ? p.projectCode + ' · ' : '' }}{{ p.name }}</option> }
+          </select>
+        </div>
+        <div class="ua-search"><i class="fa fa-magnifying-glass"></i><input [(ngModel)]="permSearch" placeholder="Search permissions… e.g. invoice, approve"></div>
+        <div class="ua-filter">
+          <button [class.active]="permFilter === 'all'" (click)="permFilter = 'all'">All</button>
+          <button [class.active]="permFilter === 'allowed'" (click)="permFilter = 'allowed'">Has</button>
+          <button [class.active]="permFilter === 'denied'" (click)="permFilter = 'denied'">Doesn't have</button>
+          <button [class.active]="permFilter === 'changed'" (click)="permFilter = 'changed'">Changed</button>
+        </div>
+        @if (canEdit && totalChanged) {
+          <button class="ua-reset" (click)="resetScope()"><i class="fa fa-rotate-left me-1"></i>Reset this scope</button>
+        }
+      </div>
+      @if (scope) {
+        <div class="ua-scope-note"><i class="fa fa-building me-1"></i>Changes here apply only inside <b>{{ scopeName }}</b>. System-wide changes still apply unless you override them here.</div>
+      }
+
+      @if (permLoading && !sections.length) {
+        <div class="ua-loading small"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+      }
+      <div class="ua-sections" [class.dim]="permLoading">
+        @for (s of sections; track s.key) {
+          @if (visibleRows(s).length) {
+            <div class="ua-sec" [class.open]="s.open">
+              <div class="ua-sec-head" (click)="s.open = !s.open">
+                <span class="ua-sec-icon"><i class="fa {{ s.icon }}"></i></span>
+                <b>{{ s.label }}</b>
+                <span class="ua-sec-count">{{ sectionStats(s).on }}/{{ sectionStats(s).total }}</span>
+                @if (sectionStats(s).changed) { <span class="ua-sec-changed">{{ sectionStats(s).changed }} changed</span> }
+                <span class="ua-sec-bar"><span [style.width]="(sectionStats(s).on / sectionStats(s).total * 100) + '%'"></span></span>
+                @if (canEdit && s.open) {
+                  <span class="ua-bulk" (click)="$event.stopPropagation()">
+                    <button class="b-allow" (click)="bulk(s, 'grant')">Allow all</button>
+                    <button class="b-deny" (click)="bulk(s, 'deny')">Deny all</button>
+                    <button (click)="bulk(s, null)">Default</button>
+                  </span>
+                }
+                <i class="fa fa-chevron-down ua-chev"></i>
+              </div>
+              @if (s.open) {
+                <div class="ua-rows">
+                  @for (r of visibleRows(s); track r.name) {
+                    <div class="ua-row" [class.changed]="r.override" [class.saving]="r.saving">
+                      <span class="ua-eff" [class.on]="r.effective" [title]="r.effective ? 'Has this permission' : 'Does not have this permission'">
+                        <i class="fa" [ngClass]="r.effective ? 'fa-check' : 'fa-xmark'"></i>
+                      </span>
+                      <div class="ua-perm">
+                        <b>{{ actionLabel(r) }} <small>{{ resourceLabel(r) }}</small></b>
+                        <code>{{ r.name }}</code>
+                      </div>
+                      <div class="ua-src">
+                        <span class="ua-src-role" [class.on]="r.fromRole"><i class="fa fa-user-shield me-1"></i>Role: {{ r.fromRole ? 'yes' : 'no' }}</span>
+                        @if (r.globalOverride) {
+                          <span class="ua-src-g" [class.deny]="r.globalOverride === 'deny'"><i class="fa fa-globe me-1"></i>System-wide: {{ r.globalOverride === 'grant' ? 'allowed' : 'denied' }}</span>
+                        }
+                      </div>
+                      <div class="ua-tri" [class.disabled]="!canEdit">
+                        <button [class.active]="state(r) === 'role'" (click)="setOverride(r, null)" [disabled]="!canEdit" title="Use what the role gives">Default</button>
+                        <button class="t-allow" [class.active]="state(r) === 'grant'" (click)="setOverride(r, 'grant')" [disabled]="!canEdit"><i class="fa fa-check me-1"></i>Allow</button>
+                        <button class="t-deny" [class.active]="state(r) === 'deny'" (click)="setOverride(r, 'deny')" [disabled]="!canEdit"><i class="fa fa-ban me-1"></i>Deny</button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    </div>
+  }
+}

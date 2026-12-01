@@ -26,7 +26,10 @@ import { NotificationService, AppNotification } from '../../../core/services/not
           <ng-container *ngIf="svc.items().length; else emptyTpl">
             <a href="javascript:void(0)" *ngFor="let n of svc.items()"
                class="nb-item" [class.unread]="!n.isRead" (click)="onClick(n)">
-              <div class="nb-dot" [class.on]="!n.isRead"></div>
+              <div class="nb-icon" [style.background]="iconOf(n).bg" [style.color]="iconOf(n).color">
+                <i class="fa {{ iconOf(n).icon }}"></i>
+                <span class="nb-dot" *ngIf="!n.isRead"></span>
+              </div>
               <div class="nb-body">
                 <div class="nb-item-title">{{ n.title }}</div>
                 <div class="nb-item-msg" *ngIf="n.message">{{ n.message }}</div>
@@ -41,6 +44,21 @@ import { NotificationService, AppNotification } from '../../../core/services/not
             </div>
           </ng-template>
         </div>
+      </div>
+    </div>
+
+    <!-- Popups za notifications mpya -->
+    <div class="nb-toasts">
+      <div class="nb-toast" *ngFor="let n of svc.toasts(); trackBy: trackId" (click)="onClick(n)" (mouseenter)="svc.holdToast(n.id)" (mouseleave)="svc.releaseToast(n.id)" [style.--tc]="iconOf(n).color">
+        <div class="nb-toast-icon" [style.background]="iconOf(n).bg" [style.color]="iconOf(n).color"><i class="fa {{ iconOf(n).icon }}"></i></div>
+        <div class="nb-toast-body">
+          <div class="nb-toast-kicker">{{ kicker(n) }}</div>
+          <div class="nb-toast-title">{{ n.title }}</div>
+          <div class="nb-toast-msg" *ngIf="n.message">{{ n.message }}</div>
+          <div class="nb-toast-open" *ngIf="n.link">{{ n.entityType === 'event' ? 'Open event details' : 'Open' }} <i class="fa fa-arrow-right"></i></div>
+        </div>
+        <button class="nb-toast-x" title="Dismiss" (click)="dismiss($event, n)"><i class="fa fa-times"></i></button>
+        <div class="nb-toast-bar"></div>
       </div>
     </div>
   `,
@@ -71,8 +89,24 @@ import { NotificationService, AppNotification } from '../../../core/services/not
     .nb-item:hover { background: #f8fafc; }
     .nb-item.unread { background: #eff6ff; }
     .nb-item.unread:hover { background: #e6f0ff; }
-    .nb-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: transparent; }
-    .nb-dot.on { background: #2563eb; }
+    .nb-icon { position: relative; width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+    .nb-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
+
+    .nb-toasts { position: fixed; top: 64px; right: 18px; z-index: 2000; display: flex; flex-direction: column; gap: 10px; width: 360px; max-width: calc(100vw - 24px); pointer-events: none; }
+    .nb-toast { pointer-events: auto; position: relative; display: flex; gap: 12px; padding: 12px 14px 14px; background: #fff; border-radius: 14px; border-left: 4px solid var(--tc); box-shadow: 0 18px 40px rgba(15, 23, 42, .22); cursor: pointer; overflow: hidden; animation: nbIn .35s cubic-bezier(.2, .9, .3, 1.2); }
+    .nb-toast:hover { box-shadow: 0 22px 50px rgba(15, 23, 42, .3); transform: translateY(-1px); }
+    @keyframes nbIn { from { opacity: 0; transform: translateX(40px) scale(.96); } to { opacity: 1; transform: none; } }
+    .nb-toast-icon { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+    .nb-toast-body { min-width: 0; flex: 1; }
+    .nb-toast-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tc); }
+    .nb-toast-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin-top: 1px; }
+    .nb-toast-msg { font-size: 12.5px; color: #475569; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .nb-toast-open { font-size: 12px; font-weight: 700; color: var(--tc); margin-top: 6px; }
+    .nb-toast-x { position: absolute; top: 8px; right: 8px; border: none; background: #f1f5f9; color: #64748b; width: 24px; height: 24px; border-radius: 8px; font-size: 11px; }
+    .nb-toast-x:hover { background: #e2e8f0; color: #0f172a; }
+    .nb-toast-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--tc); opacity: .5; animation: nbBar 12s linear forwards; }
+    .nb-toast:hover .nb-toast-bar { animation-play-state: paused; }
+    @keyframes nbBar { from { width: 100%; } to { width: 0; } }
     .nb-body { min-width: 0; }
     .nb-item-title { font-size: 13px; font-weight: 600; color: #111827; }
     .nb-item-msg { font-size: 12px; color: #4b5563; margin-top: 2px; }
@@ -94,7 +128,39 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.svc.startPolling(60000);
+    // Kila sekunde 20: notification mpya (k.m. event mpya) inaonekana kama popup juu
+    this.svc.startPolling(20000);
+  }
+
+  trackId = (_: number, n: AppNotification) => n.id;
+
+  /** Icon + rangi kwa aina ya notification */
+  iconOf(n: AppNotification): { icon: string; color: string; bg: string } {
+    const t = (n.entityType || n.type || '').toLowerCase();
+    const title = (n.title || '').toLowerCase();
+    if (t === 'event') {
+      if (title.includes('meeting')) return { icon: 'fa-people-group', color: '#6366f1', bg: '#eef2ff' };
+      if (title.includes('inspection')) return { icon: 'fa-clipboard-check', color: '#14b8a6', bg: '#ccfbf1' };
+      if (title.includes('delivery')) return { icon: 'fa-truck', color: '#f59e0b', bg: '#fef3c7' };
+      if (title.includes('deadline')) return { icon: 'fa-flag-checkered', color: '#ef4444', bg: '#fee2e2' };
+      if (n.message?.includes('commented') || n.message?.includes('replied')) return { icon: 'fa-comment', color: '#0ea5e9', bg: '#e0f2fe' };
+      if (n.message?.includes('action taken')) return { icon: 'fa-circle-check', color: '#16a34a', bg: '#dcfce7' };
+      return { icon: 'fa-calendar-days', color: '#7c3aed', bg: '#f3e8ff' };
+    }
+    if (t.includes('site_fund')) return { icon: 'fa-wallet', color: '#ea580c', bg: '#ffedd5' };
+    if (t.includes('letter')) return { icon: 'fa-envelope', color: '#2563eb', bg: '#dbeafe' };
+    if (t.includes('invoice') || t.includes('payment')) return { icon: 'fa-file-invoice-dollar', color: '#16a34a', bg: '#dcfce7' };
+    return { icon: 'fa-bell', color: '#2563eb', bg: '#eff6ff' };
+  }
+
+  kicker(n: AppNotification): string {
+    if ((n.entityType || n.type) === 'event') return (n.title || '').startsWith('New ') ? 'New event' : 'Event update';
+    return 'Notification';
+  }
+
+  dismiss(ev: Event, n: AppNotification): void {
+    ev.stopPropagation();
+    this.svc.dismissToast(n.id);
   }
 
   ngOnDestroy(): void {
@@ -113,8 +179,11 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
 
   onClick(n: AppNotification): void {
     this.open = false;
+    this.svc.dismissToast(n.id);
     if (!n.isRead) this.svc.markRead(n.id).subscribe();
-    if (n.link) this.router.navigateByUrl(n.link);
+    let link = n.link;
+    if (!link && n.entityType === 'event' && n.entityId) link = `/events?event=${n.entityId}`;
+    if (link) this.router.navigateByUrl(link);
   }
 
   timeAgo(iso: string): string {

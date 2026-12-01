@@ -9,9 +9,9 @@
 </div>
 
 <!-- Stats -->
-<div class="row g-3 mb-4">
-  <div class="col-md-3 col-6">
-    <div class="doc-stat-card" [class.active]="!categoryFilter" (click)="setCategoryFilter('')">
+<div class="row g-3 mb-4 doc-stats">
+  <div class="col-md col-6">
+    <div class="doc-stat-card" [class.active]="!categoryFilter" (click)="setCategoryFilter('')" style="height:100%">
       <div class="doc-stat-icon blue"><i class="fa fa-folder-open"></i></div>
       <div>
         <div class="doc-stat-lbl">Total Documents</div>
@@ -19,16 +19,25 @@
       </div>
     </div>
   </div>
-  <div class="col-md-3 col-6">
+  <div class="col-md col-6">
     <div class="doc-stat-card" [class.active]="categoryFilter==='Contract'" (click)="setCategoryFilter('Contract')">
-      <div class="doc-stat-icon green"><i class="fa fa-file-contract"></i></div>
+      <div class="doc-stat-icon green"><i class="fa fa-file-signature"></i></div>
       <div>
         <div class="doc-stat-lbl">Contracts</div>
-        <div class="doc-stat-val">{{stats.Contract}}</div>
+        <div class="doc-stat-val">{{stats.Contract || 0}}</div>
       </div>
     </div>
   </div>
-  <div class="col-md-3 col-6">
+  <div class="col-md col-6">
+    <div class="doc-stat-card" [class.active]="categoryFilter==='BOQ'" (click)="setCategoryFilter('BOQ')">
+      <div class="doc-stat-icon teal"><i class="fa fa-table-list"></i></div>
+      <div>
+        <div class="doc-stat-lbl">BOQs</div>
+        <div class="doc-stat-val">{{stats.BOQ || 0}}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md col-6">
     <div class="doc-stat-card" [class.active]="categoryFilter==='Drawing'" (click)="setCategoryFilter('Drawing')">
       <div class="doc-stat-icon purple"><i class="fa fa-drafting-compass"></i></div>
       <div>
@@ -37,7 +46,7 @@
       </div>
     </div>
   </div>
-  <div class="col-md-3 col-6">
+  <div class="col-md col-6">
     <div class="doc-stat-card" [class.active]="categoryFilter==='Report'" (click)="setCategoryFilter('Report')">
       <div class="doc-stat-icon orange"><i class="fa fa-chart-line"></i></div>
       <div>
@@ -48,6 +57,20 @@
   </div>
 </div>
 
+<!-- Category chips -->
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  <button class="doc-chip" [class.active]="!categoryFilter" (click)="setCategoryFilter('')">
+    All <span class="badge">{{documents.length}}</span>
+  </button>
+  <button class="doc-chip" *ngFor="let c of categories" [class.active]="categoryFilter===c" (click)="setCategoryFilter(c)">
+    {{c}} <span class="badge">{{stats[c] || 0}}</span>
+  </button>
+</div>
+
+<!-- REPORT SUB-TAB: Reports kamili (Summary, By Phase, By Report Type, Gantt) -->
+<app-reports *ngIf="categoryFilter === 'Report' && projectId" [projectId]="projectId" (action)="onReportAction($event)"></app-reports>
+
+<ng-container *ngIf="categoryFilter !== 'Report'">
 <!-- Toolbar -->
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
   <div class="doc-search">
@@ -58,16 +81,6 @@
     <option value="">All Categories</option>
     <option *ngFor="let c of categories" [value]="c">{{c}}</option>
   </select>
-</div>
-
-<!-- Category chips -->
-<div class="d-flex gap-2 mb-3 flex-wrap">
-  <button class="doc-chip" [class.active]="!categoryFilter" (click)="setCategoryFilter('')">
-    All <span class="badge">{{documents.length}}</span>
-  </button>
-  <button class="doc-chip" *ngFor="let c of categories" [class.active]="categoryFilter===c" (click)="setCategoryFilter(c)">
-    {{c}} <span class="badge">{{stats[c] || 0}}</span>
-  </button>
 </div>
 
 <!-- Table -->
@@ -100,6 +113,26 @@
                   <div class="fw-medium" style="font-size:13px">{{d.title}}</div>
                   <div class="small text-muted" *ngIf="d.reportType">{{d.reportType}} Report</div>
                   <div class="small text-muted" *ngIf="d.drawingType">{{d.drawingType}} Drawing</div>
+                  <div class="ct-line" *ngIf="d.category === 'BOQ' && d.boqDetails as b">
+                    <span class="ct-pill ct-signed" *ngIf="b.boqType">{{b.boqType}}</span>
+                    <span *ngIf="b.revision">{{b.revision}}</span>
+                    <b *ngIf="b.totalAmount">· {{money(b.totalAmount, b.currency || 'TZS')}}</b>
+                    <span class="muted" *ngIf="b.preparedBy">· {{b.preparedBy}}</span>
+                  </div>
+                  <ng-container *ngIf="d.category === 'Contract' && d.contractDetails as c">
+                    <div class="ct-line">
+                      <span class="ct-pill" [ngClass]="contractStatusCls(c.contractStatus)" *ngIf="c.contractStatus">{{c.contractStatus}}</span>
+                      <span *ngIf="c.contractType">{{c.contractType}}</span>
+                      <span *ngIf="c.contractNo">· {{c.contractNo}}</span>
+                      <b *ngIf="c.contractValue">· {{money(c.contractValue, c.currency || 'TZS')}}</b>
+                    </div>
+                    <div class="ct-line muted">
+                      <span *ngIf="c.contractor || c.employer">{{c.employer || '—'}} ↔ {{c.contractor || '—'}}</span>
+                      <span *ngIf="contractEnds(d) as e" class="ct-pill" [ngClass]="e.cls">{{e.text}}</span>
+                      <span *ngIf="c.retentionPct">· Retention {{c.retentionPct}}%</span>
+                      <span *ngIf="c.defectsLiabilityMonths">· DLP {{c.defectsLiabilityMonths}} mo</span>
+                    </div>
+                  </ng-container>
                 </div>
               </div>
             </td>
@@ -130,24 +163,23 @@
     </div>
   </div>
 </div>
+</ng-container>
 
 <!-- UPLOAD / EDIT MODAL -->
 <div class="modal fade show d-block" *ngIf="showUploadModal" style="background:rgba(0,0,0,0.5)">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
+  <div class="modal-dialog modal-dialog-centered" [ngClass]="['Contract','BOQ'].includes(uploadForm?.get('category')?.value) ? 'modal-xl' : 'modal-lg'">
     <div class="modal-content">
       <div class="modal-header">
         <h6 class="modal-title fw-semibold mb-0"><i class="fa fa-file-alt me-2 text-primary"></i>{{editMode ? 'Edit Document' : 'Upload Document'}}</h6>
         <button class="close" (click)="closeUploadModal()"><span>&times;</span></button>
       </div>
-      <div class="modal-body" *ngIf="uploadForm">
+      <div class="modal-body" *ngIf="uploadForm" style="max-height:calc(100vh - 140px); overflow-y:auto">
         <form [formGroup]="uploadForm" (ngSubmit)="submitUpload()">
           <div class="row g-3">
             <div class="col-12" *ngIf="!editMode">
               <label class="form-label">File <span class="text-danger">*</span></label>
-              <input class="form-control" type="file" (change)="onFileSelected($event)">
-              <div class="small text-muted mt-1" *ngIf="selectedFile">
-                {{selectedFile.name}} ({{formatFileSize(selectedFile.size)}})
-              </div>
+              <app-file-drop [maxSizeMb]="50" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.dwg,.dxf,.zip,image/*"
+                (filesChange)="selectedFile = $event[0] || null"></app-file-drop>
             </div>
             <div class="col-md-6">
               <label class="form-label">Category <span class="text-danger">*</span></label>
@@ -202,6 +234,192 @@
               </div>
             </ng-container>
 
+            <!-- ══ BOQ ═════════════════════════════════════════════════════════ -->
+            <ng-container *ngIf="uploadForm.get('category')?.value === 'BOQ'" formGroupName="boq">
+              <div class="col-12"><div class="ct-section"><i class="fa fa-table-list"></i> Bill of Quantities</div></div>
+              <div class="col-md-4">
+                <label class="form-label">BOQ type <span class="text-danger">*</span></label>
+                <select class="form-control" formControlName="boqType"
+                  [class.is-invalid]="bf['boqType'].invalid && bf['boqType'].touched">
+                  <option value="" disabled>— Select —</option>
+                  <option *ngFor="let t of boqTypes" [value]="t">{{t}}</option>
+                </select>
+                <div class="invalid-feedback">BOQ type is required.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Revision</label>
+                <input class="form-control" formControlName="revision" placeholder="e.g. Rev 2">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">BOQ date</label>
+                <input class="form-control" type="date" formControlName="boqDate">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Total amount</label>
+                <div class="input-group">
+                  <select class="form-control" formControlName="currency" style="max-width:86px">
+                    <option *ngFor="let c of currencies" [value]="c">{{c}}</option>
+                  </select>
+                  <input class="form-control" type="number" min="0" formControlName="totalAmount" placeholder="0">
+                </div>
+                <div class="form-check mt-1">
+                  <input class="form-check-input" type="checkbox" id="boqVat" formControlName="vatInclusive">
+                  <label class="form-check-label small" for="boqVat">Amount includes VAT</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Prepared by (QS)</label>
+                <input class="form-control" formControlName="preparedBy" placeholder="Quantity surveyor / firm">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Number of bills / sections</label>
+                <input class="form-control" type="number" min="0" formControlName="billsCount" placeholder="e.g. 8">
+              </div>
+              <div class="col-12"><div class="ct-section"><i class="fa fa-file-lines"></i> Document</div></div>
+            </ng-container>
+
+            <!-- ══ CONTRACT: all contract options ══════════════════════════════ -->
+            <ng-container *ngIf="uploadForm.get('category')?.value === 'Contract'" formGroupName="contract">
+              <div class="col-12"><div class="ct-section"><i class="fa fa-file-signature"></i> Contract</div></div>
+              <div class="col-md-4">
+                <label class="form-label">Contract type <span class="text-danger">*</span></label>
+                <select class="form-control" formControlName="contractType"
+                  [class.is-invalid]="cf['contractType'].invalid && cf['contractType'].touched">
+                  <option value="" disabled>— Select —</option>
+                  <option *ngFor="let t of contractTypes" [value]="t">{{t}}</option>
+                </select>
+                <div class="invalid-feedback">Contract type is required.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Form / conditions of contract</label>
+                <select class="form-control" formControlName="contractForm">
+                  <option value="">— Select —</option>
+                  <option *ngFor="let f of contractForms" [value]="f">{{f}}</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Pricing basis</label>
+                <select class="form-control" formControlName="pricingBasis">
+                  <option value="">— Select —</option>
+                  <option *ngFor="let p of contractPricing" [value]="p">{{p}}</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Contract No.</label>
+                <input class="form-control" formControlName="contractNo" placeholder="e.g. ZAA/W/2026/014">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Contract status</label>
+                <select class="form-control" formControlName="contractStatus">
+                  <option *ngFor="let s of contractStatuses" [value]="s">{{s}}</option>
+                </select>
+              </div>
+
+              <div class="col-12"><div class="ct-section"><i class="fa fa-handshake"></i> Parties</div></div>
+              <div class="col-md-4">
+                <label class="form-label">Employer / Client</label>
+                <input class="form-control" formControlName="employer" placeholder="e.g. Zanzibar Airports Authority">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Contractor / Other party</label>
+                <input class="form-control" formControlName="contractor" placeholder="e.g. Farida Engineering">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Engineer / Consultant</label>
+                <input class="form-control" formControlName="engineer" placeholder="Supervising consultant">
+              </div>
+
+              <div class="col-12"><div class="ct-section"><i class="fa fa-coins"></i> Value &amp; dates</div></div>
+              <div class="col-md-4">
+                <label class="form-label">Contract value</label>
+                <div class="input-group">
+                  <select class="form-control" formControlName="currency" style="max-width:86px">
+                    <option *ngFor="let c of currencies" [value]="c">{{c}}</option>
+                  </select>
+                  <input class="form-control" type="number" min="0" formControlName="contractValue" placeholder="0">
+                </div>
+                <div class="form-check mt-1">
+                  <input class="form-check-input" type="checkbox" id="ctVat" formControlName="vatInclusive">
+                  <label class="form-check-label small" for="ctVat">Value includes VAT</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Date signed</label>
+                <input class="form-control" type="date" formControlName="signedDate">
+              </div>
+              <div class="col-md-4"></div>
+              <div class="col-md-4">
+                <label class="form-label">Commencement date</label>
+                <input class="form-control" type="date" formControlName="commencementDate">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Completion date</label>
+                <input class="form-control" type="date" formControlName="completionDate">
+              </div>
+              <div class="col-md-4 d-flex align-items-end">
+                <div class="ct-calc" *ngIf="contractDurationDays !== null">
+                  Duration <b>{{contractDurationDays}} days</b> (~{{(contractDurationDays / 30.4) | number:'1.0-1'}} months)
+                </div>
+              </div>
+
+              <div class="col-12"><div class="ct-section"><i class="fa fa-percent"></i> Payment terms &amp; penalties</div></div>
+              <div class="col-md-3">
+                <label class="form-label">Advance payment (%)</label>
+                <input class="form-control" type="number" min="0" max="100" step="0.01" formControlName="advancePaymentPct">
+                <div class="ct-hint" *ngIf="pctOfValue(cf['advancePaymentPct'].value) as a">= {{a | number}}</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Retention (%)</label>
+                <input class="form-control" type="number" min="0" max="100" step="0.01" formControlName="retentionPct">
+                <div class="ct-hint" *ngIf="pctOfValue(cf['retentionPct'].value) as a">= {{a | number}} on full value</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Retention limit (%)</label>
+                <input class="form-control" type="number" min="0" max="100" step="0.01" formControlName="retentionLimitPct">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Payment terms (days)</label>
+                <input class="form-control" type="number" min="0" formControlName="paymentTermsDays" placeholder="e.g. 28">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Liquidated damages / day</label>
+                <input class="form-control" type="number" min="0" formControlName="ldPerDay" placeholder="Amount per day">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">LD cap (% of value)</label>
+                <input class="form-control" type="number" min="0" max="100" step="0.01" formControlName="ldCapPct">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Defects liability (months)</label>
+                <input class="form-control" type="number" min="0" formControlName="defectsLiabilityMonths" placeholder="e.g. 12">
+              </div>
+
+              <div class="col-12"><div class="ct-section"><i class="fa fa-shield-halved"></i> Securities &amp; insurance</div></div>
+              <div class="col-md-3">
+                <label class="form-label">Performance security (%)</label>
+                <input class="form-control" type="number" min="0" max="100" step="0.01" formControlName="performanceSecurityPct">
+                <div class="ct-hint" *ngIf="pctOfValue(cf['performanceSecurityPct'].value) as a">= {{a | number}}</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Performance bond expiry</label>
+                <input class="form-control" type="date" formControlName="performanceSecurityExpiry">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Advance guarantee expiry</label>
+                <input class="form-control" type="date" formControlName="advanceGuaranteeExpiry">
+              </div>
+              <div class="col-md-3"></div>
+              <div class="col-md-6">
+                <label class="form-label">Insurance policy (CAR) No.</label>
+                <input class="form-control" formControlName="insurancePolicyNo" placeholder="Contractor's All Risk policy">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Insurance expiry</label>
+                <input class="form-control" type="date" formControlName="insuranceExpiry">
+              </div>
+              <div class="col-12"><div class="ct-section"><i class="fa fa-file-lines"></i> Document</div></div>
+            </ng-container>
+
             <div class="col-12">
               <label class="form-label">Document Title <span class="text-danger">*</span></label>
               <input class="form-control" type="text" formControlName="title" placeholder="Descriptive title"
@@ -238,8 +456,9 @@
         <div class="border rounded p-3 mb-3 bg-light">
           <label class="form-label fw-semibold small">Upload New Version</label>
           <div class="d-flex gap-2" *ngIf="auth.hasPermission('document:update')">
-            <input class="form-control form-control-sm" type="file" (change)="onNewVersionFileSelected($event)">
-            <button class="btn btn-primary btn-sm text-nowrap" [disabled]="!newVersionFile || uploadingVersion" (click)="uploadNewVersion()">
+            <app-file-drop class="flex-grow-1" compact [maxSizeMb]="50" label="Choose the new version"
+              (filesChange)="newVersionFile = $event[0] || null"></app-file-drop>
+            <button class="btn btn-primary btn-sm text-nowrap align-self-start" [disabled]="!newVersionFile || uploadingVersion" (click)="uploadNewVersion()">
               <span *ngIf="uploadingVersion" class="spinner-border spinner-border-sm me-1"></span>
               Upload New Version
             </button>
@@ -277,24 +496,6 @@
             </tr>
           </tbody>
         </table>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- DOCUMENT PREVIEW MODAL -->
-<div class="modal fade show d-block document-preview-modal" *ngIf="showPreviewModal" style="background:rgba(0,0,0,0.8); z-index: 99990 !important; position: fixed; top: 0; left: 0; right: 0; bottom: 0;">
-  <div class="modal-dialog modal-dialog-centered modal-xl" style="max-width:92vw; z-index: 99991 !important;">
-    <div class="modal-content" style="height:88vh;">
-      <div class="modal-header py-2 bg-light d-flex align-items-center justify-content-between">
-        <h6 class="modal-title fw-semibold mb-0"><i class="fa fa-eye me-2 text-primary"></i>Preview: {{ previewTitle }}</h6>
-        <div class="d-flex align-items-center gap-2">
-          <a [href]="safePreviewUrl" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="fa fa-external-link-alt me-1"></i>Open New Tab</a>
-          <button type="button" class="close" (click)="closePreviewModal()"><span>&times;</span></button>
-        </div>
-      </div>
-      <div class="modal-body p-0 bg-dark position-relative d-flex align-items-center justify-content-center" style="height:calc(100% - 50px);">
-        <iframe [src]="safePreviewUrl" style="width:100%; height:100%; border:none;" *ngIf="previewUrl"></iframe>
       </div>
     </div>
   </div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>RAMIS</title>
+  <title>Admin</title>
   <base href="/">
 
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,39 +25,38 @@
               <div id="bottom" class="mask">
                 <div class="plane"></div>
               </div>
-              <p class="loader-text" id="preloader-text">UNITED<span>RAM</span><br><small>CONSTRUCTION</small></p>
+              <p class="loader-text" id="preloader-text"></p>
             </div>
         </div>
     </div>
   </div>
 
   <script type="text/javascript">
-    // White-label splash screen: fetch the DB-driven branding BEFORE Angular
-    // boots, so the very first thing a visitor sees already matches this
-    // deployment's brand (no flash of a different client's name/colors).
-    // Guesses the API origin from this host's own subdomain convention
-    // (portal.example.com -> api.example.com); edit API_ORIGIN_OVERRIDE
-    // below if a particular deployment doesn't follow that convention.
+    // White-label splash screen — no client name is built in. It shows this
+    // browser's last-seen brand for this deployment at once (localStorage,
+    // written by ThemeService), then the DB branding from the API:
+    //   admin.<domain> → api.<domain>   (portal.<domain> → api.<domain> too)
     (function () {
-      var API_ORIGIN_OVERRIDE = null; // e.g. 'https://api.example.com' — set per client if needed
-      var apiOrigin = API_ORIGIN_OVERRIDE || window.location.origin.replace(/^(https?:\/\/)portal\./, '$1api.');
+      var textEl = document.getElementById('preloader-text');
+      var outerEl = document.getElementById('preloader');
+      function show(title, bg) {
+        if (title && textEl) {
+          var parts = String(title).split(' ');
+          var first = parts.shift() || '';
+          textEl.textContent = first + (parts.length ? ' ' : '');
+          if (parts.length) { var sp = document.createElement('span'); sp.textContent = parts.join(' '); textEl.appendChild(sp); }
+        }
+        if (bg && outerEl) outerEl.style.background = bg;
+      }
+      try { var c = JSON.parse(localStorage.getItem('brand_cache') || '{}'); show(c.splashTitle, c.splashBg); } catch (e) {}
+      var o = window.location.origin;
+      var apiOrigin = /^https?:\/\/(admin|portal)\./.test(o)
+        ? o.replace(/^(https?:\/\/)(admin|portal)\./, '$1api.')
+        : (/localhost|127\.0\.0\.1/.test(o) ? 'http://localhost:3000' : o);
       fetch(apiOrigin + '/api/theme')
         .then(function (r) { return r.json(); })
-        .then(function (res) {
-          var data = (res && res.data) || {};
-          var textEl = document.getElementById('preloader-text');
-          var outerEl = document.getElementById('preloader');
-          if (data.theme_splash_title && textEl) {
-            var parts = data.theme_splash_title.split(' ');
-            var first = parts.shift() || '';
-            var rest = parts.join(' ');
-            textEl.innerHTML = first + '<span>' + rest + '</span>';
-          }
-          if (data.theme_splash_bg && outerEl) {
-            outerEl.style.background = data.theme_splash_bg;
-          }
-        })
-        .catch(function () { /* keep the default splash — never block rendering */ });
+        .then(function (res) { var d = (res && res.data) || {}; show(d.theme_splash_title, d.theme_splash_bg); })
+        .catch(function () { /* keep what is shown — never block rendering */ });
     })();
   </script>
 

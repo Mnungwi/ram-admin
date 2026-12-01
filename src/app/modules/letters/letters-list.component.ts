@@ -9,6 +9,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { Letter } from '../../core/models/index';
 import { SearchableSelectComponent, SelectOption } from '../../shared/components/searchable-select/searchable-select.component';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../core/services/document-viewer.service';
 
 @Component({
   selector: 'app-letters-list',
@@ -146,6 +147,12 @@ import Swal from 'sweetalert2';
                     <div class="fw-600" style="color:#111827; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
                       {{ l.subject }}
                     </div>
+                    @if (followBadge(l); as fb) {
+                      <span class="fu-badge" [ngClass]="fb.cls"><i class="fa fa-bell"></i> {{ fb.text }}</span>
+                    }
+                    @if (l.dispatchedAt) {
+                      <span class="fu-badge fu-sent"><i class="fa fa-paper-plane"></i> Dispatched</span>
+                    }
                     @if (l.referenceNo) {
                       <div class="text-muted text-small">Ref: {{ l.referenceNo }}</div>
                     }
@@ -161,14 +168,14 @@ import Swal from 'sweetalert2';
                     @if (l.attachments && l.attachments.length > 0) {
                       <div class="text-small mt-1 d-flex flex-wrap gap-1">
                         @for (att of l.attachments; track $index) {
-                          <a [href]="svc.getAttachmentDownloadUrl(l.id)" target="_blank" class="badge bg-light text-success border font-weight-bold" style="text-decoration:none">
+                          <a href="javascript:void(0)" (click)="previewAttachments(l, $index)" class="badge bg-light text-success border font-weight-bold" style="text-decoration:none">
                             <i class="fa fa-paperclip me-1"></i>{{ att.fileName || att.title }}
                           </a>
                         }
                       </div>
                     } @else if (l.attachmentFileName) {
                       <div class="text-small mt-1">
-                        <a [href]="svc.getAttachmentDownloadUrl(l.id)" target="_blank" class="text-success font-weight-bold" style="text-decoration:none">
+                        <a href="javascript:void(0)" (click)="previewAttachments(l, 0)" class="text-success font-weight-bold" style="text-decoration:none">
                           <i class="fa fa-paperclip mr-1"></i>Attachment: {{ l.attachmentFileName }}
                         </a>
                       </div>
@@ -203,22 +210,22 @@ import Swal from 'sweetalert2';
                           <i class="bi bi-file-pdf"></i>
                         </button>
                       }
-                      @if (auth.hasPermission('letter:update') && ['draft','pending approval','pending_approval','pending signature','pending_signature'].includes((l.status || '').toLowerCase())) {
+                      @if (act(l, 'edit')) {
                         <a [routerLink]="['/letters', l.id, 'edit']" class="action-btn" title="Edit">
                           <i class="bi bi-pencil"></i>
                         </a>
                       }
-                      @if (auth.hasPermission('letter:send') && (l.status || '').toLowerCase() === 'draft') {
+                      @if (act(l, 'submit')) {
                         <button class="action-btn success" title="Submit for Approval" (click)="submitLetter(l)">
                           <i class="bi bi-send"></i>
                         </button>
                       }
-                      @if (auth.hasPermission('letter:approve') && ['pending approval','pending_approval','pending signature','pending_signature'].includes((l.status || '').toLowerCase())) {
+                      @if (act(l, 'sign')) {
                         <button class="action-btn success" title="Sign" (click)="approveLetter(l)">
                           <i class="bi bi-pen"></i>
                         </button>
                       }
-                      @if (auth.hasPermission('letter:delete') || (l.status || '').toLowerCase() === 'draft') {
+                      @if (act(l, 'delete')) {
                         <button class="action-btn danger" title="Delete" (click)="deleteLetter(l)">
                           <i class="bi bi-trash"></i>
                         </button>
@@ -288,6 +295,13 @@ import Swal from 'sweetalert2';
     }
   `,
   styles: [`
+    .fu-badge { display:inline-flex; align-items:center; gap:4px; margin:3px 6px 0 0; font-size:10.5px; font-weight:700; border-radius:999px; padding:1px 8px; white-space:nowrap; }
+    .fu-badge i { font-size:9px; }
+    .fu-late { background:#fee2e2; color:#b91c1c; }
+    .fu-soon { background:#fef3c7; color:#92400e; }
+    .fu-ok { background:#eff6ff; color:#1d4ed8; }
+    .fu-done { background:#dcfce7; color:#15803d; }
+    .fu-sent { background:#e0f2fe; color:#0369a1; }
     .letter-stat-card {
       background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
       padding: 12px; text-align: center; cursor: pointer; transition: all .2s;
@@ -359,7 +373,23 @@ export class LettersListComponent implements OnInit {
   previewModalLetter = signal<Letter | null>(null);
   previewModalSafeUrl = signal<SafeResourceUrl | null>(null);
 
+  /** Attachments za barua kwenye viewer (modal) — si tab mpya */
+  previewAttachments(l: any, index: number): void {
+    const list = l.attachments?.length ? l.attachments : [{ fileName: l.attachmentFileName }];
+    this.viewer.open(
+      list.map((att: any, i: number) => ({
+        name: att.fileName || att.title || `Attachment ${i + 1}`,
+        url: l.attachments?.length ? this.svc.getAttachmentDownloadUrl(l.id, att, i, l.viewToken) : this.svc.getAttachmentDownloadUrl(l.id, undefined, undefined, l.viewToken),
+        mimeType: att.mimeType,
+        size: att.fileSize,
+      })),
+      index,
+      l.subject || l.letterNo || '',
+    );
+  }
+
   constructor(
+    private viewer: DocumentViewerService,
     public svc: LetterService, 
     public auth: AuthService,
     private projectSvc: ProjectService,
@@ -369,7 +399,7 @@ export class LettersListComponent implements OnInit {
 
   openPreviewModal(l: Letter): void {
     this.previewModalLetter.set(l);
-    const tsUrl = `${this.svc.getPreviewUrl(l.id)}?t=${Date.now()}`;
+    const tsUrl = this.svc.getPreviewUrl(l.id, (l as any).viewToken, true);
     this.previewModalSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(tsUrl));
   }
 
@@ -432,6 +462,11 @@ export class LettersListComponent implements OnInit {
 
   hasActiveFilter(): boolean {
     return !!(this.filters.search || this.filters.type || this.filters.status || this.filters.priority || this.filters.projectId || this.filters.clientId);
+  }
+
+  /** workflow step allowed for this user (API `myActions`) */
+  act(l: any, action: string): boolean {
+    return Array.isArray(l?.myActions) && l.myActions.includes(action);
   }
 
   submitLetter(l: Letter): void {
@@ -508,5 +543,17 @@ export class LettersListComponent implements OnInit {
 
   formatStatus(s: string): string {
     return s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  /** Badge for urgent letters waiting for action (or done) */
+  followBadge(l: any): { text: string; cls: string } | null {
+    if (l?.followUpStatus === 'done' && l.dueDate) return { text: 'Action taken', cls: 'fu-done' };
+    if (l?.followUpStatus !== 'pending' || !l.dueDate) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(l.dueDate + 'T00:00:00').getTime() - today.getTime()) / 86400000);
+    if (days < 0) return { text: `${-days}d overdue`, cls: 'fu-late' };
+    if (days === 0) return { text: 'Due today', cls: 'fu-soon' };
+    return { text: `Due ${new Date(l.dueDate + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`, cls: days <= 3 ? 'fu-soon' : 'fu-ok' };
   }
 }

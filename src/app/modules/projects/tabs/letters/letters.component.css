@@ -8,3 +8,12 @@
 .status-completed { background: #f0fdf4; color: #16a34a; }
 .status-pending   { background: #fff7ed; color: #ea580c; }
 .status-overdue   { background: #fef2f2; color: #ef4444; }
+
+/* follow-up / dispatch badges in the list */
+.fu-badge { display:inline-flex; align-items:center; gap:4px; margin-left:6px; font-size:10.5px; font-weight:700; border-radius:999px; padding:1px 8px; white-space:nowrap; vertical-align:middle; }
+.fu-badge i { font-size:9px; }
+.fu-late { background:#fee2e2; color:#b91c1c; }
+.fu-soon { background:#fef3c7; color:#92400e; }
+.fu-ok { background:#eff6ff; color:#1d4ed8; }
+.fu-done { background:#dcfce7; color:#15803d; }
+.fu-sent { background:#e0f2fe; color:#0369a1; }

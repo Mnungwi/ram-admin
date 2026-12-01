@@ -337,6 +337,18 @@ export interface CcRecipient {
 }
 
 export interface Letter {
+  // urgent-letter follow-up
+  dueDate?: string | null;
+  followUpStatus?: 'none' | 'pending' | 'done';
+  actionTakenAt?: string | null;
+  actionTakenByName?: string | null;
+  actionNote?: string | null;
+  overdueDays?: number;
+  // dispatch record
+  dispatchedAt?: string | null;
+  dispatchMethod?: string | null;
+  dispatchReceivedBy?: string | null;
+  dispatchNote?: string | null;
   id: string;
   projectId?: string;
   letterNo: string;

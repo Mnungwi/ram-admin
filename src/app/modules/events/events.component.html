@@ -1,0 +1,251 @@
+<div class="ev-page">
+  <!-- HERO -->
+  <section class="ev-hero">
+    <div class="ev-hero-text">
+      <span class="ev-hero-kicker"><i class="fa fa-calendar-days me-1"></i>Activity log · {{ title }}</span>
+      <h2>Events &amp; Calendar</h2>
+      <p>Plan meetings, site visits, inspections and deadlines — assign people, follow instructions, comments and actions taken.</p>
+    </div>
+    <div class="ev-hero-stats">
+      <div class="ev-stat"><b>{{ today.length }}</b><span>Today</span></div>
+      <div class="ev-stat"><b>{{ upcoming.length }}</b><span>Next 7 days</span></div>
+      <div class="ev-stat"><b>{{ myPending }}</b><span>Assigned to me</span></div>
+      <div class="ev-stat" [class.alert]="overdue.length"><b>{{ overdue.length }}</b><span>Overdue</span></div>
+    </div>
+    <button class="ev-new" (click)="openNew()"><i class="fa fa-plus me-2"></i>New event</button>
+  </section>
+
+  <!-- TOOLBAR -->
+  <div class="ev-toolbar">
+    <div class="ev-nav">
+      <button class="ev-nav-btn" (click)="move(-1)" title="Previous (←)"><i class="fa fa-chevron-left"></i></button>
+      <button class="ev-today" (click)="goToday()" title="Today (T)">Today</button>
+      <button class="ev-nav-btn" (click)="move(1)" title="Next (→)"><i class="fa fa-chevron-right"></i></button>
+      <h5 class="ev-range">{{ title }}</h5>
+      @if (loading) { <span class="spinner-border spinner-border-sm text-primary ms-2"></span> }
+    </div>
+    <div class="ev-tools">
+      <div class="ev-search"><i class="fa fa-magnifying-glass"></i><input [(ngModel)]="search" (keyup.enter)="onFilterChange()" placeholder="Search events…"></div>
+      <select class="ev-select" [(ngModel)]="projectId" (ngModelChange)="onFilterChange()">
+        <option value="">All projects</option>
+        <option value="none">General (no project)</option>
+        @for (p of projects; track p.id) { <option [value]="p.id">{{ p.projectCode || p.name }}</option> }
+      </select>
+      <label class="ev-toggle"><input type="checkbox" [(ngModel)]="onlyMine" (ngModelChange)="onFilterChange()"><span></span>Mine</label>
+      <label class="ev-toggle"><input type="checkbox" [(ngModel)]="hideDone" (ngModelChange)="onFilterChange()"><span></span>Hide done</label>
+      <div class="ev-views">
+        <button [class.active]="view === 'month'" (click)="setView('month')"><i class="fa fa-calendar me-1"></i>Month</button>
+        <button [class.active]="view === 'week'" (click)="setView('week')"><i class="fa fa-calendar-week me-1"></i>Week</button>
+        <button [class.active]="view === 'agenda'" (click)="setView('agenda')"><i class="fa fa-list me-1"></i>Agenda</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TYPE LEGEND / FILTER -->
+  <div class="ev-legend">
+    @for (t of types; track t) {
+      <button class="ev-legend-item" [class.off]="activeTypes.size && !activeTypes.has(t)" [style.--c]="typeMeta[t].color" [style.--s]="typeMeta[t].soft" (click)="toggleType(t)">
+        <i class="fa {{ typeMeta[t].icon }}"></i>{{ typeMeta[t].label }}
+      </button>
+    }
+    @if (activeTypes.size) { <button class="ev-legend-clear" (click)="activeTypes.clear(); onFilterChange()">Clear</button> }
+  </div>
+
+  <div class="ev-layout">
+    <!-- MAIN -->
+    <div class="ev-main">
+      @switch (view) {
+        @case ('month') {
+          <div class="ev-month">
+            <div class="ev-weekdays">@for (w of weekdays; track w) { <div>{{ w }}</div> }</div>
+            <div class="ev-grid">
+              @for (c of cells; track c.key) {
+                <div class="ev-cell" [class.out]="!c.inMonth" [class.today]="c.isToday" [class.weekend]="c.isWeekend" (click)="onCellClick(c, $event)">
+                  <div class="ev-cell-head">
+                    <span class="ev-daynum">{{ c.date.getDate() }}</span>
+                    <i class="fa fa-plus ev-cell-add"></i>
+                  </div>
+                  <div class="ev-cell-body">
+                    @for (e of c.events.slice(0, 3); track e.id) {
+                      <button class="ev-chip" [class.done]="e.status === 'completed'" [class.cancel]="e.status === 'cancelled'" [class.late]="isOverdue(e)"
+                        [style.--c]="meta(e).color" [style.--s]="meta(e).soft" (click)="openEvent(e, $event)" [title]="e.title">
+                        <i class="fa {{ meta(e).icon }}"></i>
+                        <span class="ev-chip-time">{{ e.allDay ? '' : timeOf(e) }}</span>
+                        <span class="ev-chip-title">{{ e.title }}</span>
+                      </button>
+                    }
+                    @for (e of c.dues.slice(0, c.events.length >= 3 ? 0 : 3 - c.events.length); track e.id) {
+                      <button class="ev-due" [class.late]="isOverdue(e)" (click)="openEvent(e, $event)" [title]="'Due: ' + e.title">
+                        <i class="fa fa-hourglass-end"></i><span>Due · {{ e.title }}</span>
+                      </button>
+                    }
+                    @if (c.events.length + c.dues.length > 3) {
+                      <button class="ev-more" (click)="showMore(c, $event)">+{{ c.events.length + c.dues.length - 3 }} more</button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        @case ('week') {
+          <div class="ev-week">
+            @for (c of weekDays; track c.key) {
+              <div class="ev-wcol" [class.today]="c.isToday" [class.weekend]="c.isWeekend">
+                <div class="ev-wcol-head" (click)="openNew(c.date)">
+                  <span>{{ c.date | date:'EEE' }}</span>
+                  <b>{{ c.date.getDate() }}</b>
+                </div>
+                <div class="ev-wcol-body">
+                  @for (e of c.events; track e.id) {
+                    <button class="ev-wcard" [class.done]="e.status === 'completed'" [class.cancel]="e.status === 'cancelled'" [class.late]="isOverdue(e)"
+                      [style.--c]="meta(e).color" [style.--s]="meta(e).soft" (click)="openEvent(e)">
+                      <div class="ev-wcard-time"><i class="fa {{ meta(e).icon }} me-1"></i>{{ timeOf(e) }}</div>
+                      <div class="ev-wcard-title">{{ e.title }}</div>
+                      @if (e.location) { <div class="ev-wcard-meta"><i class="fa fa-location-dot me-1"></i>{{ e.location }}</div> }
+                      <div class="ev-wcard-foot">
+                        <div class="ev-avs">
+                          @for (a of assigneesOf(e).slice(0, 3); track a.id) { <span [style.background]="avatarColor(a.userId)" [title]="a.user?.firstName + ' ' + a.user?.lastName">{{ initials(a.user) }}</span> }
+                          @if (assigneesOf(e).length > 3) { <span class="more">+{{ assigneesOf(e).length - 3 }}</span> }
+                        </div>
+                        @if (e.counts.comments + e.counts.actions) { <small><i class="fa fa-comment me-1"></i>{{ e.counts.comments + e.counts.actions }}</small> }
+                      </div>
+                    </button>
+                  }
+                  @for (e of c.dues; track e.id) {
+                    <button class="ev-due wide" [class.late]="isOverdue(e)" (click)="openEvent(e)"><i class="fa fa-hourglass-end"></i><span>Due · {{ e.title }}</span></button>
+                  }
+                  @if (!c.events.length && !c.dues.length) {
+                    <button class="ev-wempty" (click)="openNew(c.date)"><i class="fa fa-plus"></i></button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        @case ('agenda') {
+          <div class="ev-agenda">
+            @for (g of agenda; track g.key) {
+              <div class="ev-agenda-day">
+                <div class="ev-agenda-date" [class.today]="relDay(g.date) === 'Today'">
+                  <b>{{ g.date.getDate() }}</b>
+                  <span>{{ g.date | date:'EEE' }}</span>
+                  <small>{{ g.date | date:'MMM' }}</small>
+                </div>
+                <div class="ev-agenda-list">
+                  @for (e of g.events; track e.id) {
+                    <button class="ev-acard" [class.done]="e.status === 'completed'" [class.late]="isOverdue(e)" [style.--c]="meta(e).color" [style.--s]="meta(e).soft" (click)="openEvent(e)">
+                      <span class="ev-acard-icon"><i class="fa {{ meta(e).icon }}"></i></span>
+                      <div class="flex-grow-1 text-start">
+                        <div class="ev-acard-title">{{ e.title }}</div>
+                        <div class="ev-acard-meta">
+                          <span><i class="fa fa-clock me-1"></i>{{ timeOf(e) }}</span>
+                          @if (e.project) { <span><i class="fa fa-building me-1"></i>{{ e.project.projectCode || e.project.name }}</span> }
+                          @if (e.location) { <span><i class="fa fa-location-dot me-1"></i>{{ e.location }}</span> }
+                          @if (e.dueAt) { <span [class.text-danger]="isOverdue(e)"><i class="fa fa-hourglass-end me-1"></i>Due {{ e.dueAt | date:'d MMM, HH:mm' }}</span> }
+                        </div>
+                      </div>
+                      <div class="ev-avs">
+                        @for (a of assigneesOf(e).slice(0, 4); track a.id) { <span [style.background]="avatarColor(a.userId)">{{ initials(a.user) }}</span> }
+                      </div>
+                      <span class="ev-status-dot" [style.background]="statusMeta[$any(e.status)].color" [title]="statusMeta[$any(e.status)].label"></span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+            @if (!agenda.length && !loading) {
+              <div class="ev-empty">
+                <i class="fa fa-calendar-plus"></i>
+                <h6>Nothing scheduled in this period</h6>
+                <button class="btn btn-primary btn-sm" (click)="openNew()">Create an event</button>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <!-- SIDEBAR -->
+    <aside class="ev-side">
+      @if (overdue.length) {
+        <div class="ev-side-card danger">
+          <div class="ev-side-title"><i class="fa fa-triangle-exclamation"></i>Overdue <span>{{ overdue.length }}</span></div>
+          @for (e of overdue.slice(0, 6); track e.id) {
+            <button class="ev-side-item" (click)="openEvent(e)">
+              <span class="ev-side-bar" [style.background]="meta(e).color"></span>
+              <div class="flex-grow-1 text-start">
+                <b>{{ e.title }}</b>
+                <small class="text-danger">{{ overdueBy(e) }} · {{ e.project?.projectCode || 'General' }}</small>
+              </div>
+            </button>
+          }
+        </div>
+      }
+
+      <div class="ev-side-card">
+        <div class="ev-side-title"><i class="fa fa-sun"></i>Today <span>{{ today.length }}</span></div>
+        @for (e of today; track e.id) {
+          <button class="ev-side-item" (click)="openEvent(e)">
+            <span class="ev-side-bar" [style.background]="meta(e).color"></span>
+            <div class="flex-grow-1 text-start">
+              <b>{{ e.title }}</b>
+              <small>{{ timeOf(e) }}@if (e.location) { · {{ e.location }} }</small>
+            </div>
+            <i class="fa {{ meta(e).icon }}" [style.color]="meta(e).color"></i>
+          </button>
+        }
+        @if (!today.length) { <div class="ev-side-empty">A clear day 🎉</div> }
+      </div>
+
+      <div class="ev-side-card">
+        <div class="ev-side-title"><i class="fa fa-forward"></i>Coming up</div>
+        @for (e of upcoming; track e.id) {
+          <button class="ev-side-item" (click)="openEvent(e)">
+            <span class="ev-side-date"><b>{{ e.startAt | date:'d' }}</b><small>{{ e.startAt | date:'MMM' }}</small></span>
+            <div class="flex-grow-1 text-start">
+              <b>{{ e.title }}</b>
+              <small>{{ relDay(e.startAt) }} · {{ timeOf(e) }}</small>
+            </div>
+          </button>
+        }
+        @if (!upcoming.length) { <div class="ev-side-empty">Nothing in the next 7 days.</div> }
+      </div>
+
+      <div class="ev-tip"><i class="fa fa-keyboard me-1"></i>Shortcuts: <kbd>←</kbd> <kbd>→</kbd> move · <kbd>T</kbd> today · <kbd>N</kbd> new event</div>
+    </aside>
+  </div>
+</div>
+
+<!-- POPOVER YA SIKU (+N more) -->
+@if (dayPopover) {
+  <div class="ev-pop-backdrop" (click)="dayPopover = null"></div>
+  <div class="ev-pop">
+    <div class="ev-pop-head">
+      <div><b>{{ dayPopover.date | date:'EEEE' }}</b><span>{{ dayPopover.date | date:'d MMMM y' }}</span></div>
+      <button (click)="dayPopover = null"><i class="fa fa-xmark"></i></button>
+    </div>
+    <div class="ev-pop-body">
+      @for (e of dayPopover.events; track e.id) {
+        <button class="ev-chip big" [style.--c]="meta(e).color" [style.--s]="meta(e).soft" (click)="openEvent(e)">
+          <i class="fa {{ meta(e).icon }}"></i><span class="ev-chip-time">{{ timeOf(e) }}</span><span class="ev-chip-title">{{ e.title }}</span>
+        </button>
+      }
+      @for (e of dayPopover.dues; track e.id) {
+        <button class="ev-due wide" [class.late]="isOverdue(e)" (click)="openEvent(e)"><i class="fa fa-hourglass-end"></i><span>Due · {{ e.title }}</span></button>
+      }
+    </div>
+    <div class="ev-pop-foot"><button class="btn btn-sm btn-primary w-100" (click)="openNew(dayPopover.date); dayPopover = null"><i class="fa fa-plus me-1"></i>New event on this day</button></div>
+  </div>
+}
+
+@if (showForm) {
+  <app-event-form [event]="formEvent" [date]="formDate" [projects]="projects" [defaultProjectId]="projectId !== 'none' ? projectId : ''"
+    (saved)="onSaved($event)" (closed)="showForm = false"></app-event-form>
+}
+
+@if (detailId) {
+  <app-event-detail [eventId]="detailId" (closed)="closeDetail()" (changed)="refresh()" (edit)="editEvent($event)"></app-event-detail>
+}

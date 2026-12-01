@@ -1,4 +1,4 @@
-<div class="card">
+<div class="card" *ngIf="!embedded">
   <div class="card-body">
     <div class="d-flex align-items-center justify-content-between mb-3">
       <h6 class="fw-semibold mb-0">Invoices</h6>
@@ -28,17 +28,17 @@
             <td class="text-right fw-semibold">{{formatCurrency(inv.amount)}}</td>
             <td class="text-right text-success">{{formatCurrency(inv.paidAmount)}}</td>
             <td class="text-right fw-medium" [class.text-danger]="inv.balance > 0">{{formatCurrency(inv.balance)}}</td>
-            <td><span class="status-badge" [ngClass]="getStatusClass(inv.status)">{{inv.status}}</span></td>
+            <td><span class="status-badge" [ngClass]="getStatusClass(inv.status)">{{inv.status}}</span><div><app-approval-progress [progress]="inv.approvalProgress"></app-approval-progress></div></td>
             <td>
               <div class="action-btns">
-                <button class="btn-icon" title="Approve" *ngIf="inv.status === 'Pending Approval' && auth.hasPermission('invoice:approve')" (click)="approve(inv)"><i class="fa fa-check"></i></button>
-                <button class="btn-icon" title="Record Payment" *ngIf="(inv.status === 'Approved' || inv.status === 'Partially Paid') && auth.hasPermission('payment:create')" (click)="openPaymentModal(inv)">
+                <button class="btn-icon" title="Approve" *ngIf="act(inv, 'approve')" (click)="approve(inv)"><i class="fa fa-check"></i></button>
+                <button class="btn-icon" title="Record Payment" *ngIf="act(inv, 'recordPayment')" (click)="openPaymentModal(inv)">
                   <i class="fa fa-dollar-sign text-success"></i>
                 </button>
                 <button class="btn-icon" title="View Payment History" *ngIf="inv.status === 'Paid'" (click)="openPaymentModal(inv)">
                   <i class="fa fa-history text-primary"></i>
                 </button>
-                <button *ngIf="auth.hasPermission('invoice:create')" class="btn-icon" title="Edit" (click)="openEditModal(inv)"><i class="fa fa-edit"></i></button>
+                <button *ngIf="act(inv, 'edit')" class="btn-icon" title="Edit" (click)="openEditModal(inv)"><i class="fa fa-edit"></i></button>
                 <button *ngIf="auth.hasPermission('invoice:create')" class="btn-icon danger" title="Delete" (click)="deleteInvoice(inv)"><i class="fa fa-trash"></i></button>
               </div>
             </td>
@@ -191,6 +191,16 @@
           <input class="form-control" type="date" formControlName="date"
             [class.is-invalid]="pf['date'].invalid && pf['date'].touched">
         </div>
+        <div class="col-md-6">
+          <label class="form-label">Payment Method</label>
+          <select class="form-control" formControlName="method">
+            <option *ngFor="let m of paymentMethods" [value]="m">{{m}}</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Reference <span class="text-muted small">(bank ref / cheque no.)</span></label>
+          <input class="form-control" type="text" formControlName="reference" maxlength="100" placeholder="e.g. TRX-882134">
+        </div>
         <div class="col-12">
           <label class="form-label">Notes</label>
           <ckeditor formControlName="notes" [config]="ckeditorConfig" debounce="500"></ckeditor>
@@ -217,16 +227,20 @@
         <div class="spinner-border spinner-border-sm text-primary"></div>
       </div>
       <table class="table table-sm" *ngIf="!loadingHistory">
-        <thead><tr><th>Date</th><th class="text-right">Amount</th><th>Notes</th><th class="text-center">Actions</th></tr></thead>
+        <thead><tr><th>Date</th><th class="text-right">Amount</th><th>Method / Ref</th><th>Notes</th><th class="text-center">Actions</th></tr></thead>
         <tbody>
           <ng-container *ngFor="let p of paymentHistory">
             <!-- Normal row -->
             <tr *ngIf="editingPaymentId !== p.id">
               <td class="small">{{p.date | date:'dd MMM yyyy'}}</td>
               <td class="text-right small fw-medium">{{formatCurrency(p.amount)}}</td>
-              <td class="small text-muted">{{p.notes || '—'}}</td>
+              <td class="small">{{p.method || '—'}}<div class="text-muted" *ngIf="p.reference">{{p.reference}}</div></td>
+              <td class="small text-muted">{{plain(p.notes) || '—'}}<div *ngIf="p.createdBy" style="font-size:11px">by {{p.createdBy.firstName}} {{p.createdBy.lastName}}</div></td>
               <td class="text-center">
                 <div class="action-btns justify-content-center">
+                  <button class="btn-icon att-btn" title="Attachments (bank slip / remittance)" (click)="openPaymentAttachments(p)">
+                    <i class="fa fa-paperclip"></i><span class="att-n" *ngIf="paymentAttCounts[p.id]">{{paymentAttCounts[p.id]}}</span>
+                  </button>
                   <button *ngIf="auth.hasPermission('payment:create')" class="btn-icon" title="Edit" (click)="startEditPayment(p)"><i class="fa fa-edit"></i></button>
                   <button *ngIf="auth.hasPermission('payment:create')" class="btn-icon danger" title="Delete" (click)="deletePaymentRecord(p)"><i class="fa fa-trash"></i></button>
                 </div>
@@ -240,6 +254,13 @@
               <td>
                 <input type="number" class="form-control form-control-sm" formControlName="amount" min="0.01"
                   [class.is-invalid]="editPf['amount'].invalid && editPf['amount'].touched">
+              </td>
+              <td>
+                <select class="form-control form-control-sm mb-1" formControlName="method">
+                  <option value="">—</option>
+                  <option *ngFor="let m of paymentMethods" [value]="m">{{m}}</option>
+                </select>
+                <input type="text" class="form-control form-control-sm" formControlName="reference" placeholder="Reference" maxlength="100">
               </td>
               <td>
                 <input type="text" class="form-control form-control-sm" formControlName="notes" placeholder="Notes">
@@ -257,10 +278,15 @@
             </tr>
           </ng-container>
           <tr *ngIf="paymentHistory.length === 0">
-            <td colspan="4" class="text-center text-muted small py-3">No payments recorded yet</td>
+            <td colspan="5" class="text-center text-muted small py-3">No payments recorded yet</td>
           </tr>
         </tbody>
       </table>
     </div>
   </div>
 </div>
+
+<!-- ATTACHMENTS ZA MALIPO YA INVOICE -->
+<app-attachments-modal *ngIf="paymentAtt" entityType="invoice_payment" [entityId]="paymentAtt.id" [heading]="paymentAtt.heading"
+  hint="Bank slip, remittance advice or cheque copy" [canEdit]="auth.hasPermission('payment:create')"
+  (countChange)="setPaymentAttCount($event)" (closed)="paymentAtt = null"></app-attachments-modal>

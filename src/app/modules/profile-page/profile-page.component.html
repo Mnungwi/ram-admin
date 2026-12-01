@@ -40,14 +40,11 @@
         </div>
         <div class="text-muted small text-center mb-2" *ngIf="!signatureUrl">No signature uploaded yet.</div>
 
-        <div class="d-flex gap-2 justify-content-center">
-          <label class="btn btn-outline-primary btn-sm mb-0" for="signatureInput" [class.disabled]="uploadingSignature">
-            <i class="fa" [class.fa-spinner]="uploadingSignature" [class.fa-spin]="uploadingSignature" [class.fa-upload]="!uploadingSignature"></i>
-            {{ signatureUrl ? 'Replace' : 'Upload' }}
-          </label>
-          <input id="signatureInput" type="file" accept="image/jpeg,image/png,image/webp" hidden
-                 (change)="onSignatureSelected($event)" [disabled]="uploadingSignature">
-          <button type="button" class="btn btn-outline-danger btn-sm" *ngIf="signatureUrl && !uploadingSignature" (click)="removeSignature()">
+        <app-file-drop accept="image/jpeg,image/png,image/webp" [maxSizeMb]="2" compact [keepList]="false"
+          [busy]="uploadingSignature" [label]="signatureUrl ? 'Replace signature' : 'Upload signature'"
+          hint="PNG with transparent background works best" (picked)="onSignatureSelected($event)"></app-file-drop>
+        <div class="text-center mt-2" *ngIf="signatureUrl && !uploadingSignature">
+          <button type="button" class="btn btn-outline-danger btn-sm" (click)="removeSignature()">
             <i class="fa fa-trash"></i> Remove
           </button>
         </div>

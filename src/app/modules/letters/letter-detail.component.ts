@@ -4,9 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { LetterService, UserService } from '../../core/services/domain.services';
+import { LetterFollowupComponent } from '../../shared/components/letter-followup/letter-followup.component';
 import { AuthService } from '../../core/services/auth.service';
 import { Letter } from '../../core/models';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../core/services/document-viewer.service';
 
 // Shared "nice, modern" confirmation styling for this component's actions —
 // buttonsStyling:false hands button appearance to our own Bootstrap classes
@@ -24,7 +26,7 @@ const prettyAlert = Swal.mixin({
 @Component({
   selector: 'app-letter-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, LetterFollowupComponent],
   template: `
     @if (loading()) {
       <div class="loading-overlay"><div class="spinner-border"></div></div>
@@ -48,27 +50,27 @@ const prettyAlert = Swal.mixin({
         </div>
         <div class="d-flex gap-2 flex-wrap">
           <!-- Workflow actions -->
-          @if (auth.hasPermission('letter:send') && (letter()!.status || '').toLowerCase() === 'draft') {
+          @if (act('submit')) {
             <button class="btn btn-warning btn-sm" (click)="submit()">
               <i class="bi bi-send"></i> Submit for Approval
             </button>
           }
-          @if (canSignThisLetter()) {
+          @if (act('sign')) {
             <button class="btn btn-success btn-sm" (click)="signLetter()">
               <i class="bi bi-pen"></i> Sign
             </button>
           }
-          @if (auth.hasPermission('letter:approve') && ['pending approval','pending_approval'].includes((letter()!.status || '').toLowerCase())) {
+          @if (act('forward')) {
             <button class="btn btn-outline-primary btn-sm" (click)="openForwardModal()">
               <i class="bi bi-send-arrow-up"></i> Forward for Signature
             </button>
           }
-          @if (auth.hasPermission('letter:send') && ['draft','approved'].includes((letter()!.status || '').toLowerCase())) {
+          @if (act('send')) {
             <button class="btn btn-primary btn-sm" (click)="send()">
               <i class="bi bi-send-check"></i> Send Letter
             </button>
           }
-          @if (auth.hasPermission('letter:update') && !['sent','archived'].includes((letter()!.status || '').toLowerCase())) {
+          @if (act('edit')) {
             <a [routerLink]="['/letters', letter()!.id, 'edit']" class="btn btn-outline-secondary btn-sm"
                [title]="['approved','pending signature','pending_signature'].includes((letter()!.status || '').toLowerCase()) ? 'Editing sends it back to Draft — the existing signature no longer applies to changed content' : ''">
               <i class="bi bi-pencil"></i> Edit
@@ -186,6 +188,9 @@ const prettyAlert = Swal.mixin({
             </div>
           }
 
+          <!-- Follow-up (urgent letters) + dispatch record / dispatched copy -->
+          <app-letter-followup [letter]="letter()" (changed)="reloadLetter()"></app-letter-followup>
+
           <!-- Attachments -->
           @if (letter()!.attachments && letter()!.attachments.length > 0) {
             <div class="card mb-3">
@@ -197,9 +202,9 @@ const prettyAlert = Swal.mixin({
                       <i class="bi bi-file-earmark-text text-primary fs-5"></i>
                       <span class="text-truncate text-small fw-600">{{ att.fileName || att.title }}</span>
                     </div>
-                    <a [href]="getAttachmentUrl(att, $index)" target="_blank" class="btn btn-outline-primary btn-xs flex-shrink-0">
-                      <i class="bi bi-box-arrow-up-right"></i> View
-                    </a>
+                    <button type="button" (click)="previewAttachments($index)" class="btn btn-outline-primary btn-xs flex-shrink-0">
+                      <i class="bi bi-eye"></i> View
+                    </button>
                   </div>
                 }
               </div>
@@ -358,8 +363,25 @@ export class LetterDetailComponent implements OnInit {
     private svc: LetterService,
     private userSvc: UserService,
     public auth: AuthService,
-    private sanitizer: DomSanitizer
+    private sanitizer: DomSanitizer,
+    private viewer: DocumentViewerService,
   ) {}
+
+  /** Attachments za barua kwenye viewer (modal) — ← → kati ya files */
+  previewAttachments(index: number): void {
+    const l = this.letter();
+    if (!l?.attachments?.length) return;
+    this.viewer.open(
+      l.attachments.map((att: any, i: number) => ({
+        name: att.fileName || att.title || `Attachment ${i + 1}`,
+        url: this.getAttachmentUrl(att, i),
+        mimeType: att.mimeType,
+        size: att.fileSize,
+      })),
+      index,
+      l.subject || l.letterNo || '',
+    );
+  }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
@@ -373,17 +395,24 @@ export class LetterDetailComponent implements OnInit {
     });
   }
 
+  /** Re-fetch after follow-up / dispatch changes (keeps comments etc. in sync) */
+  reloadLetter(): void {
+    const id = this.letter()?.id;
+    if (!id) return;
+    this.svc.getOne(id).subscribe({ next: (res: any) => this.letter.set(res.data?.letter || res.data) });
+  }
+
   updateSafeUrl(id: string): void {
-    const tsUrl = `${this.svc.getPreviewUrl(id)}?t=${Date.now()}`;
+    const tsUrl = this.svc.getPreviewUrl(id, (this.letter() as any)?.viewToken, true);
     this.safeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(tsUrl));
   }
 
   previewUrl(): string {
-    return this.letter() ? this.svc.getPreviewUrl(this.letter().id) : '';
+    return this.letter() ? this.svc.getPreviewUrl(this.letter().id, (this.letter() as any).viewToken) : '';
   }
 
   getAttachmentUrl(att: any, index: number): string {
-    return this.letter() ? this.svc.getAttachmentDownloadUrl(this.letter().id, att, index) : '';
+    return this.letter() ? this.svc.getAttachmentDownloadUrl(this.letter().id, att, index, (this.letter() as any).viewToken) : '';
   }
 
   togglePreview(): void { this.showPreview.update(v => !v); }
@@ -425,6 +454,12 @@ export class LetterDetailComponent implements OnInit {
   // able to click Sign, otherwise anyone with approve rights (e.g. the
   // secretary who prepared it) could sign on the designated signer's
   // behalf without them ever actually seeing it.
+  /** workflow step allowed for this user on the open letter (API `myActions`) */
+  act(action: string): boolean {
+    const l: any = this.letter();
+    return Array.isArray(l?.myActions) && l.myActions.includes(action);
+  }
+
   canSignThisLetter(): boolean {
     const l = this.letter();
     if (!l || !this.auth.hasPermission('letter:approve')) return false;
@@ -441,7 +476,11 @@ export class LetterDetailComponent implements OnInit {
   signLetter(): void {
     prettyAlert.fire({
       title: 'Sign this letter?',
-      html: '<p class="text-muted mb-2">Signing confirms you approve the content and authorize it to be sent.</p>',
+      html: '<p class="text-muted mb-2">Signing confirms you approve the content and authorize it to be sent.</p>'
+        + (this.auth.currentUser()?.signatureImage ? '' :
+          '<div class="alert alert-warning text-start py-2 px-3 mb-2" style="font-size:13px">'
+          + '<b>You have no signature image yet.</b> The letter will only say "Digitally signed by …" in text. '
+          + 'To have your handwritten signature printed on letters, upload it in <a href="/profile" target="_blank">My Profile → Digital Signature</a> first.</div>'),
       input: 'textarea',
       inputPlaceholder: 'Add a signing note (optional)...',
       icon: 'question',
@@ -464,16 +503,26 @@ export class LetterDetailComponent implements OnInit {
   }
 
   openForwardModal(): void {
-    this.userSvc.getAll({ limit: 200 }).subscribe({
+    // only people allowed to sign THIS letter (letter:approve in its project) — forwarding
+    // to anyone else would leave the letter stuck
+    this.svc.getSigners(this.letter().id).subscribe({
       next: (res: any) => {
-        const users = res.data || [];
+        const users = res.data?.signers || [];
+        if (!users.length) {
+          prettyAlert.fire({
+            title: 'No one to forward to',
+            text: 'Nobody else is allowed to sign letters yet. Give a user the "letter:approve" permission (e.g. the Project Manager role) and try again.',
+            icon: 'info',
+          });
+          return;
+        }
         const options: Record<string, string> = {};
         users.forEach((u: any) => { options[u.id] = `${u.firstName} ${u.lastName}${u.jobTitle ? ' — ' + u.jobTitle : ''}`; });
 
         prettyAlert.fire({
           title: 'Forward for Signature',
           html: `
-            <p class="text-muted mb-2 text-start" style="font-size:13px">Choose who should review and sign this letter.</p>
+            <p class="text-muted mb-2 text-start" style="font-size:13px">Choose who should review and sign this letter. Only people allowed to sign letters are listed — they get a notification.</p>
             <textarea id="swal-fwd-note" class="swal2-textarea" placeholder="Optional note for the signer..." style="margin-top:8px"></textarea>
           `,
           input: 'select',

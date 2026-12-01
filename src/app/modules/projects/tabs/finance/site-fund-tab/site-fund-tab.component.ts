@@ -7,6 +7,10 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FinanceService, StorekeeperService } from '../../../../../core/services/domain.services';
 import { AuthService } from '../../../../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../../../../core/services/document-viewer.service';
+import { AttachmentsModalComponent } from '../../../../../shared/components/attachments/attachments-modal.component';
+import { AttachmentService } from '../../../../../core/services/attachment.service';
+import { SiteFundRequestsComponent } from './site-fund-requests.component';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Chart, registerables } from 'chart.js';
@@ -18,7 +22,7 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-site-fund-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule, AttachmentsModalComponent, SiteFundRequestsComponent],
   templateUrl: './site-fund-tab.component.html',
   styleUrls: ['./site-fund-tab.component.css'],
 })
@@ -54,6 +58,8 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
     private storekeeperSvc: StorekeeperService,
     private sanitizer: DomSanitizer,
     public auth: AuthService,
+    private attachmentSvc: AttachmentService,
+    private viewer: DocumentViewerService,
   ) {
     // Fire-and-forget: by the time anyone clicks Print/Download, this is cached.
     loadCompanyLogo();
@@ -90,6 +96,12 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
     });
   }
 
+  /** Ombi limeidhinishwa/kukataliwa — sasisha takwimu za juu */
+  onRequestsChanged(): void {
+    this.loadOverview();
+    if (this.selectedStorekeeperId) this.loadDetail();
+  }
+
   onFilterChange(): void {
     this.loadOverview();
     if (this.selectedStorekeeperId) this.loadDetail();
@@ -110,6 +122,7 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
       next: (res: any) => {
         const list = res?.data?.storekeepers || [];
         this.detail = list[0] || null;
+        this.loadSfAttCounts(this.detail?.disbursements || []);
         this.loading = false;
         setTimeout(() => this.renderBreakdownChart(), 0);
       },
@@ -147,6 +160,22 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
         plugins: { legend: { position: 'right' } },
       },
     });
+  }
+
+  // Attachments za disbursement (uthibitisho wa kumkabidhi storekeeper fedha)
+  sfAttCounts: Record<string, number> = {};
+  sfAtt: { id: string; heading: string } | null = null;
+
+  loadSfAttCounts(list: any[]): void {
+    this.attachmentSvc.counts('site_fund', this.projectId, (list || []).map((d: any) => d.id)).subscribe((c) => (this.sfAttCounts = c));
+  }
+
+  openSfAttachments(r: any): void {
+    this.sfAtt = { id: r.id, heading: `${this.formatCurrency(r.amount)} TZS — ${this.fmtDate(r.date)}${r.referenceNo ? ' · ' + r.referenceNo : ''}` };
+  }
+
+  setSfAttCount(n: number): void {
+    if (this.sfAtt) this.sfAttCounts = { ...this.sfAttCounts, [this.sfAtt.id]: n };
   }
 
   formatCurrency(amount: number): string {
@@ -197,7 +226,7 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
 
   private officialHeaderRows(reportTitle: string, s: any): any[][] {
     const b = getCompanyBrandingSync();
-    const contact = [b.address, b.email, b.website].filter(Boolean).join('  |  ');
+    const contact = [b.address, b.phone, b.email, b.website, b.tin && `TIN ${b.tin}`].filter(Boolean).join('  |  ');
     return [
       [b.name.toUpperCase()],
       ...(contact ? [[contact]] : []),
@@ -642,8 +671,8 @@ export class SiteFundTabComponent implements OnChanges, OnDestroy {
     if (!this.detail) return;
     const logo = await loadCompanyLogo();
     const doc = this.buildPdfDocument(logo);
-    doc.autoPrint();
-    window.open(doc.output('bloburl') as any, '_blank');
+    // Fungua kwenye viewer (modal) — ina Print na Download
+    this.viewer.openBlob(doc.output('blob'), `site-fund-report-${new Date().toISOString().slice(0, 10)}.pdf`, 'Site Fund Report');
   }
 
   async downloadReport(): Promise<void> {

@@ -26,6 +26,37 @@
   </div>
 </div> -->
 
+<!-- MUHTASARI TU: anaona project lakini hana ruhusa ya maelezo kamili -->
+<div class="pd-restricted" *ngIf="restrictedProject as project">
+  <div class="pd-r-hero">
+    <img [src]="project.image || 'assets/img/projects/1.jpg'" alt="" class="pd-r-img">
+    <div class="pd-r-info">
+      <div class="pd-r-code">{{ project.projectCode }}</div>
+      <h3>{{ project.name }}</h3>
+      <div class="pd-r-meta">
+        <span class="badge" [ngClass]="getStatusClass(project.status)">{{ project.status }}</span>
+        <span *ngIf="project.location"><i class="fa fa-location-dot"></i>{{ project.location }}</span>
+        <span *ngIf="project.startDate"><i class="fa fa-calendar"></i>{{ project.startDate | date:'d MMM y' }} – {{ project.endDate | date:'d MMM y' }}</span>
+        <span *ngIf="project.projectManager"><i class="fa fa-user-tie"></i>{{ project.projectManager.firstName }} {{ project.projectManager.lastName }}</span>
+      </div>
+      <div class="pd-r-progress">
+        <div class="pd-r-bar"><div [style.width]="(project.progress || 0) + '%'"></div></div>
+        <b>{{ project.progress || 0 }}%</b>
+      </div>
+    </div>
+  </div>
+  <div class="pd-r-lock">
+    <div class="pd-r-lock-icon"><i class="fa fa-lock"></i></div>
+    <div>
+      <h5>Project details are restricted</h5>
+      <p>You can see this project in your list, but you do not have permission to open its full details
+        (activities, finance, procurement, documents…). Ask an administrator to grant you <code>project:view_details</code> for this project.</p>
+      <a routerLink="/projects" class="btn btn-sm btn-outline-primary"><i class="fa fa-arrow-left me-1"></i>Back to projects</a>
+    </div>
+  </div>
+</div>
+
+<ng-container *ngIf="!restrictedProject">
 <!-- PROJECT HEADER -->
 <div class="project-header" *ngIf="project">
   <div class="project-header-inner">
@@ -85,11 +116,6 @@
         <i class="fa fa-dollar-sign"></i> Finance
       </a>
     </li>
-    <li class="nav-item" *ngIf="auth.hasPermission('report:view')">
-      <a class="nav-link" [routerLink]="['reports']" routerLinkActive="active">
-        <i class="fa fa-chart-bar"></i> Reports
-      </a>
-    </li>
     <li class="nav-item" *ngIf="auth.hasPermission('document:view')">
       <a class="nav-link" [routerLink]="['documents']" routerLinkActive="active">
         <i class="fa fa-file-alt"></i> Documents
@@ -105,19 +131,9 @@
         <i class="fa fa-images"></i> Gallery
       </a>
     </li>
-    <li class="nav-item" *ngIf="auth.hasPermission('team:view')">
-      <a class="nav-link" [routerLink]="['team']" routerLinkActive="active">
-        <i class="fa fa-users"></i> Team
-      </a>
-    </li>
     <li class="nav-item" *ngIf="auth.hasPermission('technician:view')">
       <a class="nav-link" [routerLink]="['project-technicians']" routerLinkActive="active">
         <i class="fa fa-users"></i> technicians
-      </a>
-    </li>
-    <li class="nav-item" *ngIf="auth.hasPermission('project:view')">
-      <a class="nav-link" [routerLink]="['project-storekeepers']" routerLinkActive="active">
-        <i class="fa fa-warehouse"></i> Storekeepers
       </a>
     </li>
     <li class="nav-item" *ngIf="auth.hasPermission('subcontractor:view')">
@@ -140,3 +156,5 @@
 
 <!-- TAB CONTENT -->
 <router-outlet></router-outlet>
+
+</ng-container>

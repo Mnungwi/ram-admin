@@ -5,5 +5,8 @@ export const environment = {
   // image paths (e.g. "/project3.jpg") stored in website content that live
   // on the website's own public/ folder rather than in backend uploads.
   websiteUrl: 'http://localhost:4200',
-  appName: 'RAM Projects'
+  appName: 'Projects',
+  // Local fingerprint scanner service (SecuGen WebAPI) running on the PC the
+  // USB scanner is plugged into. The browser talks to it directly.
+  fingerprintScannerUrl: 'https://localhost:8443'
 };

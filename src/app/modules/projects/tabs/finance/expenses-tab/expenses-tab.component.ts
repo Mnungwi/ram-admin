@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../../shared/utils/ckeditor-config';
@@ -7,6 +7,7 @@ import { FinanceService, ProjectService } from '../../../../../core/services/dom
 import { SearchableSelectComponent } from '../../../../../shared/components/searchable-select/searchable-select.component'; // BADILISHA path/jina
 import { AuthService } from '../../../../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { SpendingGuardService } from '../../../../../core/services/spending-guard.service';
 
 @Component({
   selector: 'app-expenses-tab',
@@ -18,6 +19,10 @@ import Swal from 'sweetalert2';
 export class ExpensesTabComponent implements OnChanges {
   ckeditorConfig = CKEDITOR_CONFIG;
   @Input() projectId!: string;
+  /** true = jedwali lake linafichwa (linaonyeshwa na Ledger); modal zake zinabaki zikifanya kazi. */
+  @Input() embedded = false;
+  /** Hutolewa kila data inapopakiwa upya (Ledger hujisasisha). */
+  @Output() dataChange = new EventEmitter<any[]>();
 
   expenses: any[] = [];
   loading = false;
@@ -44,6 +49,7 @@ export class ExpensesTabComponent implements OnChanges {
     private financeSvc: FinanceService,
     private projectSvc: ProjectService,
     public auth: AuthService,
+    private spendingGuard: SpendingGuardService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -85,6 +91,7 @@ export class ExpensesTabComponent implements OnChanges {
       next: (res: any) => {
         this.expenses = res?.data?.expenses || res?.data?.rows || res?.data || [];
         this.loading = false;
+        this.dataChange.emit(this.expenses);
       },
       error: () => { this.loading = false; },
     });
@@ -158,13 +165,22 @@ export class ExpensesTabComponent implements OnChanges {
     this.showModal = false;
   }
 
-  onSubmit(): void {
+  async onSubmit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.saving = true;
     const val = this.form.value;
+    const changed = !this.editMode || +val.amount !== +this.selectedExpense?.amount || val.activityId !== this.selectedExpense?.activityId;
+    if (changed) {
+      const ok = await this.spendingGuard.confirm(
+        this.projectId,
+        { activityId: val.activityId || null, amount: +val.amount, excludeExpenseId: this.editMode ? this.selectedExpense?.id : undefined },
+        { label: 'Expense', action: 'save' },
+      );
+      if (!ok) return;
+    }
+    this.saving = true;
 
     const call = this.editMode && this.selectedExpense
       ? this.financeSvc.updateExpense(this.projectId, this.selectedExpense.id, val)

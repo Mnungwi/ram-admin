@@ -48,8 +48,9 @@ import { BlankComponent } from './pages/blank/blank.component';
 import { SearchComponent } from './pages/search/search.component';
 import { NotFoundComponent } from './pages/errors/not-found/not-found.component';
 
-// ── RAM Projects: JWT interceptor ─────────────────────────────────────────
+// ── Projects: JWT interceptor ─────────────────────────────────────────
 import { jwtInterceptor } from './core/interceptors/jwt.interceptor';
+import { busyButtonInterceptor } from './core/interceptors/busy-button.interceptor';
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Standalone: in-app notification bell shown in the header
@@ -115,7 +116,7 @@ import { NotificationBellComponent } from './theme/components/notifications/noti
     AppSettings,
 
     // ── Replaces HttpClientModule + registers JWT interceptor ─────────────
-    provideHttpClient(withInterceptors([jwtInterceptor])),
+    provideHttpClient(withInterceptors([jwtInterceptor, busyButtonInterceptor])),
     // ─────────────────────────────────────────────────────────────────────
   ],
   bootstrap: [AppComponent],

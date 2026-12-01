@@ -1,3 +1,4 @@
+import { FileDropComponent } from '../../../../shared/components/file-drop/file-drop.component';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CKEditorModule } from 'ng2-ckeditor';
@@ -13,11 +14,12 @@ import { ActivatedRoute } from '@angular/router';
 import { SubcontractorService } from '../../../../core/services/domain.services';
 import { AuthService } from '../../../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../../../core/services/document-viewer.service';
 
 @Component({
   selector: 'app-subcontractors',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule, FileDropComponent],
   templateUrl: './subcontractors.component.html',
   styleUrls: ['./subcontractors.component.css'],
 })
@@ -54,6 +56,7 @@ export class SubcontractorsComponent implements OnInit {
     private svc: SubcontractorService,
     private route: ActivatedRoute,
     public auth: AuthService,
+    private viewer: DocumentViewerService,
   ) {}
 
   ngOnInit() {
@@ -247,6 +250,25 @@ export class SubcontractorsComponent implements OnInit {
         if (idx >= 0) this.subcontractors[idx] = this.docsFor;
       },
     });
+  }
+
+  /** Preview ndani ya viewer (modal) — files zote za orodha, kuanzia hili */
+  previewDoc(list: any[], d: any): void {
+    const files = (list || []).map((x: any) => ({
+      name: x.fileName || 'document',
+      url: this.downloadUrl(x.id),
+      mimeType: x.mimeType,
+      size: x.fileSize,
+      meta: [
+        { label: 'Category', value: x.category || '' },
+        { label: 'Uploaded', value: x.createdAt ? new Date(x.createdAt).toLocaleString('en-GB') : '' },
+      ],
+    }));
+    this.viewer.open(files, Math.max(0, (list || []).indexOf(d)));
+  }
+
+  downloadDoc(d: any): void {
+    this.viewer.download(this.downloadUrl(d.id), d.fileName || 'document');
   }
 
   downloadUrl(docId: string): string {

@@ -1,3 +1,4 @@
+import { FileDropComponent } from '../../shared/components/file-drop/file-drop.component';
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators, FormArray, FormGroup } from '@angular/forms';
@@ -9,12 +10,11 @@ import { ThemeService } from '../../core/services/theme.service';
 import { SearchableSelectComponent, SelectOption } from '../../shared/components/searchable-select/searchable-select.component';
 import { resolveAvatarUrl } from '../../core/utils/avatar.util';
 import { CKEditorModule } from 'ng2-ckeditor';
-import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-letter-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, CKEditorModule, SearchableSelectComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, CKEditorModule, SearchableSelectComponent, FileDropComponent],
   template: `
     <div class="page-header">
       <div>
@@ -57,6 +57,16 @@ import { environment } from '../../../environments/environment';
                     <option value="urgent">🔴 Urgent</option>
                   </select>
                 </div>
+                @if (f['priority'].value === 'urgent') {
+                  <div class="col-md-3 mb-3">
+                    <label class="form-label">Due date <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control" formControlName="dueDate"
+                      [class.is-invalid]="dueDateMissing()" [min]="f['letterDate'].value || ''">
+                    <div class="text-small mt-1" [class.text-danger]="dueDateMissing()" [class.text-muted]="!dueDateMissing()">
+                      @if (dueDateMissing()) { Required for urgent letters } @else { If no action is recorded by then, the people on this letter get alerts and a follow-up event on the calendar. }
+                    </div>
+                  </div>
+                }
                 <div class="col-md-3 mb-3">
                   <label class="form-label">Letter Date <span class="text-danger">*</span></label>
                   <input type="date" class="form-control" formControlName="letterDate">
@@ -319,8 +329,7 @@ import { environment } from '../../../environments/environment';
               </div>
 
               <div>
-                <input type="file" class="form-control" (change)="onFileChange($event)"
-                       accept=".pdf,image/*,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple>
+                <app-file-drop multiple [keepList]="false" accept=".pdf,image/*,.doc,.docx" label="Choose letter file(s)" (picked)="onFileChange($event)"></app-file-drop>
                 <div class="text-muted text-small mt-1">Upload file(s) from computer (PDF, image, or Word) or choose existing files from Document Gallery</div>
                 @if (writtenExternally() && selectedAttachments.length === 0) {
                   <div class="text-danger text-small mt-1"><i class="bi bi-exclamation-circle"></i> Attach the letter file — required when registering a letter written outside the system</div>
@@ -531,9 +540,6 @@ import { environment } from '../../../environments/environment';
               <h6 class="modal-title mb-0 fw-bold text-white">Letter Preview</h6>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <a [href]="previewUrl()" target="_blank" class="btn btn-sm btn-outline-light">
-                <i class="bi bi-box-arrow-up-right me-1"></i> Open in New Tab
-              </a>
               <button type="button" class="close text-white ml-2" (click)="closePreviewModal()"><span style="font-size:24px">&times;</span></button>
             </div>
           </div>
@@ -587,6 +593,8 @@ export class LetterFormComponent implements OnInit {
     recipientId: [''],
     type:        ['outgoing'],
     priority:    ['normal'],
+    // urgent letters only — follow-up alerts when nothing is done by then
+    dueDate:     [''],
     letterDate:  [new Date().toISOString().split('T')[0], Validators.required],
     subject:     ['', Validators.required],
     referenceNo: [''],
@@ -638,18 +646,20 @@ export class LetterFormComponent implements OnInit {
     return this.ccArray.at(index) as FormGroup;
   }
 
-  previewUrl(): string {
-    return this.savedId() ? `${environment.apiUrl}/letters/${this.savedId()}/preview` : '';
-  }
-
   showPreviewModal = signal(false);
   previewSafeUrl = signal<SafeResourceUrl | null>(null);
 
   openPreviewModal(): void {
-    if (!this.savedId()) return;
-    const tsUrl = `${this.previewUrl()}?t=${Date.now()}`;
-    this.previewSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(tsUrl));
-    this.showPreviewModal.set(true);
+    const id = this.savedId();
+    if (!id) return;
+    // the preview <iframe> carries no login header → fetch the letter's short-lived viewToken first
+    this.svc.getOne(id).subscribe({
+      next: (res: any) => {
+        const vt = (res?.data?.letter || res?.data)?.viewToken;
+        this.previewSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.svc.getPreviewUrl(id, vt, true)));
+        this.showPreviewModal.set(true);
+      },
+    });
   }
 
   closePreviewModal(): void {
@@ -1045,8 +1055,20 @@ export class LetterFormComponent implements OnInit {
     });
   }
 
+  /** Urgent letters must have a due date (checked on save) */
+  dueDateTouched = false;
+  dueDateMissing(): boolean {
+    return this.dueDateTouched && this.form.value.priority === 'urgent' && !this.form.value.dueDate;
+  }
+
   onSave(action: 'draft' | 'submit'): void {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.value.priority === 'urgent' && !this.form.value.dueDate) {
+      this.dueDateTouched = true;
+      this.error.set('Urgent letters need a due date — the date by which a response / action is expected.');
+      return;
+    }
+    if (this.form.value.priority !== 'urgent' && this.form.value.dueDate) this.form.patchValue({ dueDate: '' });
     if (this.writtenExternally() && this.selectedAttachments.length === 0) {
       this.error.set('Please attach the letter file — it was marked as written outside the system');
       return;

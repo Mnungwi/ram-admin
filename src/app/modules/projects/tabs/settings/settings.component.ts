@@ -25,6 +25,8 @@ import Swal from 'sweetalert2';
 import { MediaLibraryModalComponent } from '../../../../shared/components/media-library-modal/media-library-modal.component';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
+import { ProjectStorekeepersComponent } from '../project-storekeepers/project-storekeepers.component';
+import { TeamComponent } from '../team/team.component';
 
 @Component({
   selector: 'app-settings',
@@ -36,6 +38,8 @@ import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
     SearchableSelectComponent,
     MediaLibraryModalComponent,
     CKEditorModule,
+    ProjectStorekeepersComponent,
+    TeamComponent,
   ],
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.css'],
@@ -64,6 +68,8 @@ export class SettingsComponent implements OnInit {
   sections = [
     { id: 'general', label: 'General', icon: 'fa-cog' },
     { id: 'stakeholders', label: 'Stakeholders', icon: 'fa-users' },
+    { id: 'team', label: 'Team', icon: 'fa-user-friends' },
+    { id: 'storekeepers', label: 'Storekeepers', icon: 'fa-warehouse' },
     { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
     { id: 'permissions', label: 'Permissions', icon: 'fa-lock' },
     { id: 'budget', label: 'Budget Settings', icon: 'fa-credit-card' },
@@ -100,6 +106,9 @@ export class SettingsComponent implements OnInit {
         color: '#1a56db',
       }));
     });
+
+    const section = this.route.snapshot.queryParamMap.get('section');
+    if (section && this.sections.some((s) => s.id === section)) this.activeSection = section;
 
     this.route.parent?.params.subscribe((params) => {
       this.projectId = params['id'];

@@ -100,3 +100,7 @@
 .nav-tabs .nav-link {
   cursor: pointer !important;
 }
+
+/* Requisitions / LPO live inside the tab card — give them breathing room */
+.proc-pane { padding: 20px 22px 24px; }
+@media (max-width: 576px) { .proc-pane { padding: 14px 12px 18px; } }

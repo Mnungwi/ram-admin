@@ -1,0 +1,48 @@
+.ipc-stat { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:12px 16px; height:100%; }
+.ipc-stat .lbl { font-size:12px; color:#6b7280; font-weight:500; }
+.ipc-stat .val { font-size:1.15rem; font-weight:700; line-height:1.35; }
+.ipc-stat .val small { font-size:11px; font-weight:500; color:#9ca3af; }
+.xsmall { font-size:11px; }
+
+.ipc-search { display:flex; align-items:center; gap:8px; background:#f8f9fa; border:1px solid #e5e7eb; border-radius:6px; padding:5px 10px; }
+.ipc-search i { color:#9ca3af; font-size:12px; }
+.ipc-search input { border:none; background:none; outline:none; font-size:13px; width:150px; }
+
+.table-header th { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; font-weight:600; border-bottom:1px solid #e5e7eb; white-space:nowrap; }
+.table-footer-row td { border-top:2px solid #e5e7eb; background:#f8fafc; }
+
+.st-badge { display:inline-block; font-size:11px; font-weight:600; padding:3px 10px; border-radius:20px; white-space:nowrap; }
+.st-draft { background:#f3f4f6; color:#4b5563; }
+.st-submitted { background:#eff6ff; color:#1d4ed8; }
+.st-certified { background:#f5f3ff; color:#6d28d9; }
+.st-partial { background:#fff7ed; color:#c2410c; }
+.st-paid { background:#f0fdf4; color:#15803d; }
+.st-rejected { background:#fef2f2; color:#b91c1c; }
+
+.action-btns { display:flex; align-items:center; gap:6px; }
+.btn-icon { width:30px; height:30px; border-radius:8px; border:1px solid #e5e7eb; background:#fff; color:#6b7280; display:inline-flex; align-items:center; justify-content:center; font-size:12px; cursor:pointer; }
+.btn-icon:hover { background:#f8fafc; color:#111827; }
+.btn-icon.danger { color:#ef4444; }
+
+.modal-overlay { position:fixed; inset:0; background:rgba(17,24,39,.5); z-index:1040; }
+.modal-panel { position:fixed; top:0; right:0; bottom:0; width:460px; max-width:94vw; background:#fff; z-index:1050; display:flex; flex-direction:column; box-shadow:-8px 0 24px rgba(0,0,0,.12); }
+.modal-panel.wide { width:640px; }
+.modal-panel-header { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #f3f4f6; }
+.modal-panel-body { padding:20px; overflow-y:auto; flex:1; }
+.modal-panel-footer { display:flex; justify-content:flex-end; gap:10px; padding-top:16px; border-top:1px solid #f3f4f6; }
+.btn-close-panel { width:30px; height:30px; border-radius:8px; border:none; background:#f3f4f6; color:#6b7280; cursor:pointer; }
+
+.section-lbl { font-size:11px; text-transform:uppercase; letter-spacing:.6px; font-weight:700; color:#6b7280; border-bottom:1px solid #f1f5f9; padding-bottom:4px; margin-top:4px; }
+
+.ipc-calc { background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px; padding:10px 14px; font-size:13px; }
+.ipc-calc > div { display:flex; justify-content:space-between; padding:3px 0; }
+.ipc-calc .sub { border-top:1px dashed #d1d5db; margin-top:4px; padding-top:6px; }
+.ipc-calc .net { border-top:2px solid #1a56db; margin-top:6px; padding-top:8px; color:#1a56db; font-size:15px; }
+
+.mini { border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px; }
+.mini .lbl { font-size:11px; color:#6b7280; }
+.mini .v { font-weight:700; }
+.receipt-form { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:12px; }
+
+.att-btn { position:relative; }
+.att-n { position:absolute; top:-6px; right:-6px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:#1a56db; color:#fff; font-size:10px; line-height:16px; font-weight:700; }

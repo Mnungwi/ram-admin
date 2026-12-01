@@ -1,0 +1,34 @@
+<div class="fd" [class.compact]="compact" [class.disabled]="disabled">
+  <input #input type="file" hidden [attr.accept]="accept || null" [multiple]="multiple" (change)="onInput($event)">
+
+  <div class="fd-zone" [class.over]="over" [class.busy]="busy" (click)="open()" (dragover)="onDragOver($event)"
+    (dragleave)="over = false" (drop)="onDrop($event)" role="button" tabindex="0" (keydown.enter)="open()">
+    <div class="fd-ic">
+      <span *ngIf="busy" class="spinner-border spinner-border-sm"></span>
+      <i *ngIf="!busy" class="fa fa-cloud-arrow-up"></i>
+    </div>
+    <div class="fd-text">
+      <div class="fd-main">
+        <ng-container *ngIf="busy">Uploading…</ng-container>
+        <ng-container *ngIf="!busy">
+          <b>{{ label || (multiple ? 'Click to choose files' : 'Click to choose a file') }}</b> or drag &amp; drop here
+        </ng-container>
+      </div>
+      <div class="fd-sub">{{ hint || acceptText }} · max {{ maxSizeMb }} MB{{ multiple ? ' each' : '' }}</div>
+    </div>
+  </div>
+
+  <div class="fd-error" *ngIf="error"><i class="fa fa-circle-exclamation me-1"></i>{{ error }}</div>
+
+  <div class="fd-list" *ngIf="keepList && files.length">
+    <div class="fd-item" *ngFor="let f of files">
+      <img *ngIf="previews.get(f) as p" [src]="p" alt="">
+      <i *ngIf="!previews.get(f)" class="fa {{ icon(f) }}"></i>
+      <div class="fd-name">
+        <span>{{ f.name }}</span>
+        <small>{{ size(f.size) }}</small>
+      </div>
+      <button type="button" class="fd-x" (click)="remove(f, $event)" [disabled]="busy" title="Remove"><i class="fa fa-times"></i></button>
+    </div>
+  </div>
+</div>

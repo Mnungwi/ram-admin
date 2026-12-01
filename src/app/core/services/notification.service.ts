@@ -31,6 +31,12 @@ export class NotificationService {
 
   private pollHandle: any = null;
 
+  /** Popups ("toasts") za notifications mpya zilizofika tangu ukurasa ufunguliwe */
+  readonly toasts = signal<AppNotification[]>([]);
+  private seen = new Set<string>();
+  private primed = false;
+  private lastCount = -1;
+
   constructor(private http: HttpClient) {}
 
   list(unreadOnly = false, limit = 20): Observable<ListResponse> {
@@ -49,7 +55,57 @@ export class NotificationService {
   refreshCount(): void {
     this.http
       .get<{ success: boolean; data: { count: number } }>(`${this.base}/unread-count`)
-      .subscribe({ next: (r) => r?.success && this.unread.set(r.data.count || 0) });
+      .subscribe({
+        next: (r) => {
+          if (!r?.success) return;
+          const count = r.data.count || 0;
+          this.unread.set(count);
+          // Idadi ikiongezeka → leta za hivi karibuni na uonyeshe popup kwa mpya tu
+          if (count > this.lastCount || !this.primed) this.checkNew();
+          this.lastCount = count;
+        },
+      });
+  }
+
+  /** Leta unread za karibuni; mara ya kwanza zinawekwa kama "zimeonekana" (hakuna popup) */
+  private checkNew(): void {
+    const p = new HttpParams().set('limit', '10').set('unreadOnly', 'true');
+    this.http.get<ListResponse>(this.base, { params: p }).subscribe({
+      next: (res) => {
+        const list = res?.data?.notifications || [];
+        if (!this.primed) {
+          list.forEach((n) => this.seen.add(n.id));
+          this.primed = true;
+          return;
+        }
+        const fresh = list.filter((n) => !this.seen.has(n.id) && !n.isRead);
+        fresh.forEach((n) => this.seen.add(n.id));
+        if (fresh.length) {
+          this.toasts.update((t) => [...fresh.slice(0, 3), ...t].slice(0, 4));
+          for (const n of fresh.slice(0, 3)) this.autoDismiss(n.id, 12000);
+        }
+      },
+    });
+  }
+
+  private held = new Set<string>();
+
+  /** Funga popup baada ya muda — isipokuwa mtumiaji ameweka mouse juu yake */
+  private autoDismiss(id: string, ms: number): void {
+    setTimeout(() => (this.held.has(id) ? this.autoDismiss(id, 3000) : this.dismissToast(id)), ms);
+  }
+
+  holdToast(id: string): void {
+    this.held.add(id);
+  }
+
+  releaseToast(id: string): void {
+    this.held.delete(id);
+  }
+
+  dismissToast(id: string): void {
+    this.held.delete(id);
+    this.toasts.update((t) => t.filter((n) => n.id !== id));
   }
 
   markRead(id: string): Observable<any> {
@@ -59,6 +115,8 @@ export class NotificationService {
           list.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
         );
         this.unread.update((c) => Math.max(0, c - 1));
+        this.lastCount = Math.max(0, this.lastCount - 1);
+        this.dismissToast(id);
       }),
     );
   }
@@ -68,6 +126,8 @@ export class NotificationService {
       tap(() => {
         this.items.update((list) => list.map((n) => ({ ...n, isRead: true })));
         this.unread.set(0);
+        this.lastCount = 0;
+        this.toasts.set([]);
       }),
     );
   }

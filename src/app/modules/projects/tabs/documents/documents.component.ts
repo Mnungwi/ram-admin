@@ -1,9 +1,9 @@
-import { Component, OnInit } from '@angular/core';
+import { FileDropComponent } from '../../../../shared/components/file-drop/file-drop.component';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
 import { ActivatedRoute } from '@angular/router';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -14,9 +14,12 @@ import {
 import { DocumentService, PhaseService } from '../../../../core/services/domain.services';
 import { AuthService } from '../../../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../../../core/services/document-viewer.service';
+import { ReportsComponent, ReportActionEvent } from '../reports/reports.component';
 
 const CATEGORIES = [
   'Contract',
+  'BOQ',
   'Drawing',
   'Report',
   'Specification',
@@ -37,10 +40,36 @@ const DRAWING_TYPES = [
   'Services',
 ];
 
+// ── Contract options (category = 'Contract') ────────────────────────────
+export const CONTRACT_TYPES = [
+  'Main contract (Employer – Contractor)',
+  'Consultancy / Supervision',
+  'Supply contract',
+  'Labour / Piece-work',
+  'Plant / Equipment hire',
+  'Lease / Rental',
+  'Other',
+];
+export const CONTRACT_FORMS = [
+  'FIDIC Red Book (Construction)',
+  'FIDIC Yellow Book (Design & Build)',
+  'FIDIC Silver Book (EPC / Turnkey)',
+  'FIDIC Green Book (Short form)',
+  'NEC4',
+  'JCT',
+  'PPRA Standard Bidding Document',
+  'Bespoke / Custom',
+];
+export const CONTRACT_PRICING = ['Lump sum', 'Re-measurement (BOQ)', 'Cost reimbursable', 'Target cost', 'Schedule of rates'];
+export const CONTRACT_STATUSES = ['Draft', 'Under negotiation', 'Signed', 'Active', 'Suspended', 'Completed', 'Terminated'];
+export const CONTRACT_CURRENCIES = ['TZS', 'USD', 'EUR', 'GBP', 'KES'];
+// Subcontracts are managed on the project's Subcontractors page, not here.
+export const BOQ_TYPES = ['Tender BOQ (unpriced)', 'Priced / Contract BOQ', 'Variation BOQ', 'Re-measured BOQ', 'Final account'];
+
 @Component({
   selector: 'app-documents',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule, ReportsComponent, FileDropComponent],
   templateUrl: './documents.component.html',
   styleUrls: ['./documents.component.css'],
 })
@@ -62,10 +91,17 @@ export class DocumentsComponent implements OnInit {
   categories = CATEGORIES;
   reportTypes = REPORT_TYPES;
   drawingTypes = DRAWING_TYPES;
+  contractTypes = CONTRACT_TYPES;
+  contractForms = CONTRACT_FORMS;
+  contractPricing = CONTRACT_PRICING;
+  contractStatuses = CONTRACT_STATUSES;
+  currencies = CONTRACT_CURRENCIES;
+  boqTypes = BOQ_TYPES;
 
   stats: any = {
     total: 0,
     Contract: 0,
+    BOQ: 0,
     Drawing: 0,
     Report: 0,
     Specification: 0,
@@ -89,18 +125,18 @@ export class DocumentsComponent implements OnInit {
 
   view: 'list' | 'grid' = 'list';
 
+  // Sub-tab ya 'Report' inaonyesha ReportsComponent kamili (summary, by phase, by type, gantt)
+  @ViewChild(ReportsComponent) reportsCmp?: ReportsComponent;
+
   constructor(
     private fb: FormBuilder,
     private docSvc: DocumentService,
     private phaseSvc: PhaseService,
     private route: ActivatedRoute,
-    private sanitizer: DomSanitizer,
+    private viewer: DocumentViewerService,
     public auth: AuthService,
   ) {}
 
-  get safePreviewUrl(): SafeResourceUrl {
-    return this.previewUrl ? this.sanitizer.bypassSecurityTrustResourceUrl(this.previewUrl) : '';
-  }
 
   ngOnInit(): void {
     const parent = this.route.parent;
@@ -110,6 +146,9 @@ export class DocumentsComponent implements OnInit {
       );
       return;
     }
+    const cat = this.route.snapshot.queryParamMap.get('category');
+    if (cat && CATEGORIES.includes(cat)) this.categoryFilter = cat;
+
     parent.paramMap.subscribe((params) => {
       const id = params.get('id');
       if (id) {
@@ -142,6 +181,17 @@ export class DocumentsComponent implements OnInit {
         this.loading = false;
       },
     });
+  }
+
+  /** Vitendo kutoka sub-tab ya Report vinatumia modal zile zile za Documents. */
+  onReportAction(e: ReportActionEvent): void {
+    switch (e.type) {
+      case 'edit': return this.openEditModal(e.doc);
+      case 'delete': return this.deleteDoc(e.doc);
+      case 'preview': return this.openPreview(e.doc);
+      case 'download': return this.download(e.doc);
+      case 'versions': return this.openVersionsModal(e.doc);
+    }
   }
 
   loadStats(): void {
@@ -184,7 +234,8 @@ export class DocumentsComponent implements OnInit {
 
   getCategoryIcon(category: string): string {
     const map: Record<string, string> = {
-      Contract: 'fa-file-contract',
+      Contract: 'fa-file-signature',
+      BOQ: 'fa-table-list',
       Drawing: 'fa-drafting-compass',
       Report: 'fa-chart-line',
       Specification: 'fa-list-alt',
@@ -198,7 +249,125 @@ export class DocumentsComponent implements OnInit {
   // UPLOAD & EDIT
   // ══════════════════════════════════════════════════════════
 
-  openUploadModal(): void {
+  /** Nested form for category 'Contract' — every contract option */
+  private contractGroup(c: any = {}): FormGroup {
+    return this.fb.group({
+      contractNo: [c.contractNo || ''],
+      contractType: [c.contractType || ''],
+      contractForm: [c.contractForm || ''],
+      pricingBasis: [c.pricingBasis || ''],
+      contractStatus: [c.contractStatus || 'Signed'],
+      // parties
+      employer: [c.employer || ''],
+      contractor: [c.contractor || ''],
+      engineer: [c.engineer || ''],
+      // value
+      contractValue: [c.contractValue ?? ''],
+      currency: [c.currency || 'TZS'],
+      vatInclusive: [c.vatInclusive ?? true],
+      // dates
+      signedDate: [c.signedDate || ''],
+      commencementDate: [c.commencementDate || ''],
+      completionDate: [c.completionDate || ''],
+      // payment terms
+      advancePaymentPct: [c.advancePaymentPct ?? ''],
+      retentionPct: [c.retentionPct ?? ''],
+      retentionLimitPct: [c.retentionLimitPct ?? ''],
+      paymentTermsDays: [c.paymentTermsDays ?? ''],
+      ldPerDay: [c.ldPerDay ?? ''],
+      ldCapPct: [c.ldCapPct ?? ''],
+      defectsLiabilityMonths: [c.defectsLiabilityMonths ?? ''],
+      // securities & insurance
+      performanceSecurityPct: [c.performanceSecurityPct ?? ''],
+      performanceSecurityExpiry: [c.performanceSecurityExpiry || ''],
+      advanceGuaranteeExpiry: [c.advanceGuaranteeExpiry || ''],
+      insurancePolicyNo: [c.insurancePolicyNo || ''],
+      insuranceExpiry: [c.insuranceExpiry || ''],
+    });
+  }
+
+  private boqGroup(b: any = {}): FormGroup {
+    return this.fb.group({
+      boqType: [b.boqType || ''],
+      revision: [b.revision || ''],
+      boqDate: [b.boqDate || ''],
+      totalAmount: [b.totalAmount ?? ''],
+      currency: [b.currency || 'TZS'],
+      vatInclusive: [b.vatInclusive ?? false],
+      preparedBy: [b.preparedBy || ''],
+      billsCount: [b.billsCount ?? ''],
+    });
+  }
+
+  get bf() {
+    return (this.uploadForm.get('boq') as FormGroup).controls;
+  }
+
+  private boqPayload(): any {
+    const raw = this.uploadForm.get('boq')?.value || {};
+    const out: any = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === '' || v === null || v === undefined) continue;
+      out[k] = (k === 'totalAmount' || k === 'billsCount') && !isNaN(+(v as any)) ? +(v as any) : v;
+    }
+    return out;
+  }
+
+  get cf() {
+    return (this.uploadForm.get('contract') as FormGroup).controls;
+  }
+
+  /** Contract duration in days from commencement to completion */
+  get contractDurationDays(): number | null {
+    const c = this.uploadForm?.get('contract')?.value;
+    if (!c?.commencementDate || !c?.completionDate) return null;
+    const d = Math.round((new Date(c.completionDate).getTime() - new Date(c.commencementDate).getTime()) / 86400000);
+    return d >= 0 ? d : null;
+  }
+
+  /** Retention / advance amounts from the % fields (shown live in the form) */
+  pctOfValue(pct: any): number | null {
+    const v = +this.uploadForm?.get('contract')?.value?.contractValue;
+    return v > 0 && +pct > 0 ? Math.round((v * +pct) / 100) : null;
+  }
+
+  /** Clean contract object (empty strings dropped) for saving */
+  private contractPayload(): any {
+    const raw = this.uploadForm.get('contract')?.value || {};
+    const out: any = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === '' || v === null || v === undefined) continue;
+      out[k] = typeof v === 'string' && v.trim() !== '' && !isNaN(+v) && /Pct|Days|Months|Value|PerDay/.test(k) ? +v : v;
+    }
+    return out;
+  }
+
+  // ── Contract display helpers (list / preview) ─────────────────────────
+  money(n: any, cur = 'TZS'): string {
+    const v = Number(n) || 0;
+    const a = Math.abs(v);
+    const short = a >= 1e9 ? (v / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B' : a >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v.toLocaleString();
+    return `${cur} ${short}`;
+  }
+
+  contractEnds(d: any): { text: string; cls: string } | null {
+    const end = d?.contractDetails?.completionDate;
+    if (!end) return null;
+    const status = d.contractDetails.contractStatus;
+    if (status === 'Completed' || status === 'Terminated') return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(end + 'T00:00:00').getTime() - today.getTime()) / 86400000);
+    if (days < 0) return { text: `Completion passed ${-days}d ago`, cls: 'ct-late' };
+    if (days <= 30) return { text: `Completes in ${days}d`, cls: 'ct-soon' };
+    return { text: `Completes ${new Date(end + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, cls: 'ct-ok' };
+  }
+
+  contractStatusCls(s: string): string {
+    return ({ Active: 'ct-active', Signed: 'ct-signed', Completed: 'ct-done', Terminated: 'ct-term', Suspended: 'ct-susp' } as any)[s] || 'ct-draft';
+  }
+
+  openUploadModal(category = ''): void {
     this.editMode = false;
     this.editingDocumentId = '';
     this.uploadForm = this.fb.group({
@@ -211,10 +380,13 @@ export class DocumentsComponent implements OnInit {
       status: ['Completed'],
       submittedBy: [''],
       submittedOn: [new Date().toISOString().split('T')[0]],
+      contract: this.contractGroup(),
+      boq: this.boqGroup(),
     });
     this.selectedFile = null;
 
     this.bindCategoryValidators();
+    if (category) this.uploadForm.get('category')?.setValue(category);
     this.showUploadModal = true;
   }
 
@@ -231,6 +403,8 @@ export class DocumentsComponent implements OnInit {
       status: [doc.status || 'Completed'],
       submittedBy: [doc.submittedBy || ''],
       submittedOn: [doc.submittedOn ? doc.submittedOn.split('T')[0] : new Date().toISOString().split('T')[0]],
+      contract: this.contractGroup(doc.contractDetails || {}),
+      boq: this.boqGroup(doc.boqDetails || {}),
     });
     this.selectedFile = null;
 
@@ -258,7 +432,27 @@ export class DocumentsComponent implements OnInit {
         drawingTypeCtrl?.setValue('');
       }
       drawingTypeCtrl?.updateValueAndValidity();
+
+      const typeCtrl = this.uploadForm.get('contract.contractType');
+      if (cat === 'Contract') typeCtrl?.setValidators([Validators.required]);
+      else typeCtrl?.clearValidators();
+      typeCtrl?.updateValueAndValidity();
+
+      const boqCtrl = this.uploadForm.get('boq.boqType');
+      if (cat === 'BOQ') boqCtrl?.setValidators([Validators.required]);
+      else boqCtrl?.clearValidators();
+      boqCtrl?.updateValueAndValidity();
     });
+    // apply once for the current value (edit mode / preset category)
+    const cur = this.uploadForm.get('category')?.value;
+    if (cur === 'Contract') {
+      this.uploadForm.get('contract.contractType')?.setValidators([Validators.required]);
+      this.uploadForm.get('contract.contractType')?.updateValueAndValidity();
+    }
+    if (cur === 'BOQ') {
+      this.uploadForm.get('boq.boqType')?.setValidators([Validators.required]);
+      this.uploadForm.get('boq.boqType')?.updateValueAndValidity();
+    }
   }
 
   closeUploadModal(): void {
@@ -286,13 +480,18 @@ export class DocumentsComponent implements OnInit {
     this.uploading = true;
 
     if (this.editMode) {
-      const payload = { ...this.uploadForm.value };
+      const payload: any = { ...this.uploadForm.value };
+      delete payload.contract;
+      delete payload.boq;
+      payload.contractDetails = payload.category === 'Contract' ? this.contractPayload() : null;
+      payload.boqDetails = payload.category === 'BOQ' ? this.boqPayload() : null;
       this.docSvc.update(this.projectId, this.editingDocumentId, payload).subscribe({
         next: () => {
           this.uploading = false;
           this.closeUploadModal();
           Swal.fire('Success', 'Document updated successfully', 'success');
           this.load();
+          this.reportsCmp?.load();
         },
         error: (err: any) => {
           this.uploading = false;
@@ -318,6 +517,10 @@ export class DocumentsComponent implements OnInit {
         fd.append('submittedBy', this.uploadForm.value.submittedBy);
       if (this.uploadForm.value.submittedOn)
         fd.append('submittedOn', this.uploadForm.value.submittedOn);
+      if (this.uploadForm.value.category === 'Contract')
+        fd.append('contractDetails', JSON.stringify(this.contractPayload()));
+      if (this.uploadForm.value.category === 'BOQ')
+        fd.append('boqDetails', JSON.stringify(this.boqPayload()));
 
       this.docSvc.uploadDocument(this.projectId, fd).subscribe({
         next: () => {
@@ -325,6 +528,7 @@ export class DocumentsComponent implements OnInit {
           this.closeUploadModal();
           Swal.fire('Success', 'Document uploaded successfully', 'success');
           this.load();
+          this.reportsCmp?.load();
           this.loadStats();
         },
         error: (err: any) => {
@@ -339,30 +543,78 @@ export class DocumentsComponent implements OnInit {
   // DOWNLOAD / DELETE
   // ══════════════════════════════════════════════════════════
 
-  // Document Preview Modal
-  showPreviewModal = false;
-  previewUrl = '';
-  previewTitle = '';
-
+  // Preview: viewer ya nyaraka (modal) — si tab mpya
   openPreview(doc: any, versionId?: string): void {
-    const docId = doc.id || this.selectedDocument?.id;
-    this.previewTitle = doc.title || doc.fileName || 'Document Preview';
-    this.previewUrl = this.docSvc.getPreviewUrl(this.projectId, docId, versionId);
-    this.showPreviewModal = true;
+    const parent = versionId ? this.selectedDocument : doc;
+    const docId = parent?.id || doc.id;
+    const who = doc.uploadedBy ? `${doc.uploadedBy.firstName} ${doc.uploadedBy.lastName}` : '';
+    this.viewer.open(
+      {
+        name: doc.fileName || doc.title || 'Document',
+        url: this.docSvc.getPreviewUrl(this.projectId, docId, versionId),
+        mimeType: doc.mimeType || parent?.mimeType,
+        size: doc.fileSize,
+        meta: [
+          { label: 'Title', value: parent?.title || doc.title },
+          { label: 'Category', value: [parent?.category, parent?.reportType || parent?.drawingType].filter(Boolean).join(' · ') },
+          { label: 'Version', value: `v${doc.version || parent?.version || 1}${versionId ? '' : ' (current)'}` },
+          { label: 'Uploaded', value: `${new Date(doc.createdAt || doc.updatedAt).toLocaleString('en-GB')}${who ? ' · ' + who : ''}` },
+          ...this.contractMeta(parent?.contractDetails),
+          ...this.boqMeta(parent?.boqDetails),
+        ],
+      },
+      0,
+      parent?.title || '',
+    );
   }
 
-  closePreviewModal(): void {
-    this.showPreviewModal = false;
-    this.previewUrl = '';
+  private boqMeta(b: any): { label: string; value: string }[] {
+    if (!b) return [];
+    const rows: [string, any][] = [
+      ['BOQ type', b.boqType],
+      ['Revision', b.revision],
+      ['BOQ date', b.boqDate ? new Date(b.boqDate + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''],
+      ['Total', b.totalAmount ? `${b.currency || 'TZS'} ${(+b.totalAmount).toLocaleString()}${b.vatInclusive ? ' (incl. VAT)' : ' (excl. VAT)'}` : ''],
+      ['Prepared by', b.preparedBy],
+      ['Bills / sections', b.billsCount],
+    ];
+    return rows.filter(([, v]) => v).map(([label, value]) => ({ label, value: String(value) }));
+  }
+
+  private contractMeta(c: any): { label: string; value: string }[] {
+    if (!c) return [];
+    const fd = (d: string) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+    const rows: [string, any][] = [
+      ['Contract No.', c.contractNo],
+      ['Contract type', c.contractType],
+      ['Form / conditions', c.contractForm],
+      ['Pricing', c.pricingBasis],
+      ['Status', c.contractStatus],
+      ['Employer / Client', c.employer],
+      ['Contractor / Party', c.contractor],
+      ['Engineer / Consultant', c.engineer],
+      ['Contract value', c.contractValue ? `${c.currency || 'TZS'} ${(+c.contractValue).toLocaleString()}${c.vatInclusive === false ? ' (excl. VAT)' : ' (incl. VAT)'}` : ''],
+      ['Signed', fd(c.signedDate)],
+      ['Commencement → Completion', c.commencementDate || c.completionDate ? `${fd(c.commencementDate) || '—'} → ${fd(c.completionDate) || '—'}` : ''],
+      ['Advance payment', c.advancePaymentPct ? `${c.advancePaymentPct}%` : ''],
+      ['Retention', c.retentionPct ? `${c.retentionPct}%${c.retentionLimitPct ? ` (limit ${c.retentionLimitPct}%)` : ''}` : ''],
+      ['Payment terms', c.paymentTermsDays ? `${c.paymentTermsDays} days` : ''],
+      ['Liquidated damages', c.ldPerDay ? `${(+c.ldPerDay).toLocaleString()} / day${c.ldCapPct ? ` (cap ${c.ldCapPct}%)` : ''}` : ''],
+      ['Defects liability', c.defectsLiabilityMonths ? `${c.defectsLiabilityMonths} months` : ''],
+      ['Performance security', c.performanceSecurityPct ? `${c.performanceSecurityPct}%${c.performanceSecurityExpiry ? ` · expires ${fd(c.performanceSecurityExpiry)}` : ''}` : ''],
+      ['Advance guarantee expiry', fd(c.advanceGuaranteeExpiry)],
+      ['Insurance (CAR)', c.insurancePolicyNo || c.insuranceExpiry ? `${c.insurancePolicyNo || ''}${c.insuranceExpiry ? ` · expires ${fd(c.insuranceExpiry)}` : ''}` : ''],
+    ];
+    return rows.filter(([, v]) => v).map(([label, value]) => ({ label, value: String(value) }));
   }
 
   download(doc: any): void {
-    window.open(this.docSvc.getDownloadUrl(this.projectId, doc.id), '_blank');
+    this.viewer.download(this.docSvc.getDownloadUrl(this.projectId, doc.id), doc.fileName || doc.title || 'document');
   }
 
   downloadVersion(ver: any): void {
     if (!this.selectedDocument) return;
-    window.open(this.docSvc.getDownloadUrl(this.projectId, this.selectedDocument.id, ver.id), '_blank');
+    this.viewer.download(this.docSvc.getDownloadUrl(this.projectId, this.selectedDocument.id, ver.id), ver.fileName || 'document');
   }
 
   previewVersion(ver: any): void {
@@ -384,6 +636,7 @@ export class DocumentsComponent implements OnInit {
         next: () => {
           this.load();
           this.loadStats();
+          this.reportsCmp?.load();
           Swal.fire({
             icon: 'success',
             title: 'Deleted!',
@@ -442,6 +695,7 @@ export class DocumentsComponent implements OnInit {
         next: (res: any) => {
           this.uploadingVersion = false;
           this.load();
+          this.reportsCmp?.load();
           this.closeVersionsModal();
           Swal.fire({
             icon: 'success',

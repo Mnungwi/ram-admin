@@ -1,3 +1,4 @@
+import { FileDropComponent } from '../../shared/components/file-drop/file-drop.component';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +8,7 @@ import { ThemeService, THEME_FIELDS, ThemeFieldDef } from '../../core/services/t
 import { AuthService } from '../../core/services/auth.service';
 import { SERVER_ORIGIN } from '../../core/utils/avatar.util';
 import Swal from 'sweetalert2';
+import { invalidateCompanyBranding } from '../../shared/utils/pdf-letterhead';
 
 const prettyAlert = Swal.mixin({
   buttonsStyling: false,
@@ -21,7 +23,7 @@ const prettyAlert = Swal.mixin({
 @Component({
   selector: 'app-appearance',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FileDropComponent],
   template: `
     <div class="page-header">
       <div>
@@ -50,7 +52,7 @@ const prettyAlert = Swal.mixin({
             <img [src]="values['theme_logo_url'] || 'assets/img/logo.png'" alt="Logo preview">
           </div>
           <div class="flex-grow-1">
-            <input type="file" #logoInput accept="image/*" class="form-control form-control-sm" style="max-width:320px" (change)="onLogoSelected($event)">
+            <app-file-drop accept="image/*" [maxSizeMb]="5" compact [keepList]="false" [busy]="uploadingLogo" label="Choose a logo" style="max-width:420px" (picked)="onLogoSelected($event)"></app-file-drop>
             <p class="text-muted small mt-2 mb-0">PNG with transparent background recommended. Uploads immediately; click "Save Changes" to apply it as the active logo.</p>
             @if (uploadingLogo) { <span class="text-primary small">Uploading...</span> }
           </div>
@@ -93,7 +95,7 @@ const prettyAlert = Swal.mixin({
                         <img [src]="values[f.key] || 'assets/img/logo.png'" alt="preview">
                       </div>
                       <div>
-                        <input type="file" accept="image/*" class="form-control form-control-sm" (change)="onImageFieldSelected(f.key, $event)">
+                        <app-file-drop accept="image/*" [maxSizeMb]="5" compact [keepList]="false" [busy]="uploadingField === f.key" label="Choose an image" (picked)="onImageFieldSelected(f.key, $event)"></app-file-drop>
                         @if (uploadingField === f.key) { <span class="text-primary small">Uploading...</span> }
                       </div>
                     </div>
@@ -278,6 +280,7 @@ export class AppearanceComponent implements OnInit {
       next: () => {
         this.saving = false;
         this.themeSvc.apply(this.values);
+        invalidateCompanyBranding(); // logo fallback for PDF headers
         prettyAlert.fire({ title: 'Saved!', text: 'Appearance updated across the whole app.', icon: 'success', timer: 1800, showConfirmButton: false });
       },
       error: (err: any) => {

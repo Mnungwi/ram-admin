@@ -1,10 +1,16 @@
-<div class="card">
+<div class="card" *ngIf="!embedded">
   <div class="card-body">
     <div class="d-flex align-items-center justify-content-between mb-3">
       <h6 class="fw-semibold mb-0">Payments</h6>
+      <div class="d-flex align-items-center" style="gap:8px">
+      <button type="button" class="btn btn-sm my-turn-btn" [class.on]="myTurnOnly" (click)="myTurnOnly = !myTurnOnly" title="Payments waiting for your step">
+        <i class="fa fa-hourglass-half me-1"></i> Waiting for me
+        <span class="my-turn-count" *ngIf="myTurnCount">{{ myTurnCount }}</span>
+      </button>
       <button *ngIf="auth.hasPermission('payment:create')" class="btn btn-primary btn-sm" (click)="openAddModal()">
         <i class="fa fa-plus me-1"></i> New Payment
       </button>
+      </div>
     </div>
     <div *ngIf="loading" class="text-center py-5">
       <div class="spinner-border text-primary"></div>
@@ -18,40 +24,52 @@
             <th>ACTIVITY</th>
             <th>PAID TO</th>
             <th>DATE</th>
-            <th>DUE DATE</th>
             <th>AMOUNT (TZS)</th>
             <th>STATUS</th>
             <th>ACTIONS</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let p of payments; let i = index">
+          <tr *ngFor="let p of shownPayments; let i = index">
             <td class="text-muted">{{i+1}}</td>
-            <td>{{p.description}}</td>
+            <td>
+              {{p.description}}
+              <div class="small text-muted" *ngIf="p.jobRate">
+                <i class="fa fa-hammer me-1"></i>{{p.quantity | number}} {{p.unit}} × {{p.unitRate | number}}
+              </div>
+            </td>
             <td class="small text-muted">{{p.activity?.name || '—'}}</td>
             <td class="small">
-              <i class="fa fa-user-hard-hat text-muted me-1" style="font-size:11px"></i>{{p.paidTo?.name || '—'}}
+              <i class="fa fa-helmet-safety text-muted me-1" style="font-size:11px"></i>
+              <a *ngIf="p.paidTo" href="javascript:void(0)" (click)="openHistory(p)" title="Payment history">{{p.paidTo?.name}}</a>
+              <span *ngIf="!p.paidTo">—</span>
+              <i *ngIf="p.biometricVerified" class="bi bi-fingerprint text-success ms-1" title="Paid with fingerprint confirmation"></i>
             </td>
             <td>{{p.date | date:'dd MMM yyyy'}}</td>
-            <td>{{p.dueDate ? (p.dueDate | date:'dd MMM yyyy') : '-'}}</td>
             <td class="fw-semibold">{{formatCurrency(p.amount)}} TZS</td>
-            <td><span class="status-badge" [ngClass]="getStatusClass(p.status)">{{p.status}}</span></td>
+            <td><span class="status-badge" [ngClass]="getStatusClass(p.status)">{{p.status}}</span><div><app-approval-progress [progress]="p.approvalProgress"></app-approval-progress></div></td>
             <td>
               <div class="action-btns">
-                <button class="btn-icon" title="Mark as Paid" *ngIf="p.status !== 'Paid' && auth.hasPermission('payment:approve')" (click)="markAsPaid(p)">
+                <button class="btn-icon" title="Approve payment" *ngIf="act(p, 'approve')" (click)="approvePayment(p)">
                   <i class="fa fa-check-circle text-success"></i>
                 </button>
-                <button *ngIf="auth.hasPermission('payment:create')" class="btn-icon" title="Edit" (click)="openEditModal(p)"><i class="fa fa-edit"></i></button>
-                <button *ngIf="auth.hasPermission('payment:create')" class="btn-icon danger" title="Delete" (click)="deletePayment(p)"><i class="fa fa-trash"></i></button>
+                <button class="btn-icon" title="Pay with recipient's fingerprint" *ngIf="act(p, 'pay')" (click)="markAsPaid(p)">
+                  <i class="bi bi-fingerprint text-success"></i>
+                </button>
+                <button class="btn-icon" title="Verify recipient's fingerprint" *ngIf="p.status === 'Paid' && p.biometricVerified && auth.hasPermission('payment:approve')" (click)="openFingerprint(p, 'verify')">
+                  <i class="bi bi-shield-check text-warning"></i>
+                </button>
+                <button *ngIf="act(p, 'edit')" class="btn-icon" title="Edit" (click)="openEditModal(p)"><i class="fa fa-edit"></i></button>
+                <button *ngIf="auth.hasPermission('finance:delete') && p.status !== 'Paid'" class="btn-icon danger" title="Delete" (click)="deletePayment(p)"><i class="fa fa-trash"></i></button>
               </div>
             </td>
           </tr>
           <tr class="table-footer-row fw-semibold" *ngIf="payments.length > 0">
-            <td colspan="6" class="text-end font-weight-bold">Total</td>
+            <td colspan="5" class="text-end font-weight-bold">Total</td>
             <td colspan="3" class="text-start text-primary fw-bold">{{totalPaymentsAmount | number}} TZS</td>
           </tr>
           <tr *ngIf="payments.length === 0">
-            <td colspan="9" class="text-center text-muted py-4">No payments found</td>
+            <td colspan="8" class="text-center text-muted py-4">No payments found</td>
           </tr>
         </tbody>
       </table>
@@ -62,12 +80,12 @@
 <!-- PAYMENT MODAL -->
 <div class="modal-overlay" *ngIf="showModal" (click)="closeModal()"></div>
 <div class="modal-panel" *ngIf="showModal">
-  <div class="modal-panel-header">
-    <h6 class="mb-0">{{editMode ? 'Edit Payment' : 'New Payment'}}</h6>
-    <button class="btn-close-panel" (click)="closeModal()"><i class="fa fa-times"></i></button>
-  </div>
-  <div class="modal-panel-body" *ngIf="form">
-    <form [formGroup]="form" (ngSubmit)="onSubmit()">
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" *ngIf="form" style="display:flex;flex-direction:column;height:100%;overflow:hidden">
+    <div class="modal-panel-header" style="flex-shrink:0">
+      <h6 class="mb-0">{{editMode ? 'Edit Payment' : 'New Payment'}}</h6>
+      <button type="button" class="btn-close-panel" (click)="closeModal()"><i class="fa fa-times"></i></button>
+    </div>
+    <div class="modal-panel-body" style="overflow-y:auto;flex:1">
       <div class="row g-3">
 
         <div class="col-12">
@@ -95,53 +113,115 @@
           </div>
         </div>
 
+        <!-- Njia ya malipo: kwa kazi (job rate) au kiasi cha moja kwa moja -->
         <div class="col-12">
-          <label class="form-label">Description <span class="text-danger">*</span></label>
-          <input class="form-control" formControlName="description" placeholder="Payment description"
-            [class.is-invalid]="form.get('description')?.invalid && form.get('description')?.touched">
-          <div class="invalid-feedback">Description is required.</div>
+          <label class="form-label">Payment Basis</label>
+          <div class="pay-mode">
+            <label [class.active]="isJobMode" [class.disabled]="editMode && selectedPayment?.status === 'Paid'">
+              <input type="radio" formControlName="payMode" value="job">
+              <i class="fa fa-hammer"></i> By job (quantity × rate)
+            </label>
+            <label [class.active]="!isJobMode" [class.disabled]="editMode && selectedPayment?.status === 'Paid'">
+              <input type="radio" formControlName="payMode" value="manual">
+              <i class="fa fa-pen"></i> Fixed amount
+            </label>
+          </div>
         </div>
-        <div class="col-md-6">
-          <label class="form-label">Amount <span class="text-danger">*</span></label>
-          <input class="form-control" type="text" [value]="form.get('amount')?.value ? (form.get('amount')?.value | number) : ''"
-            (input)="formatAmountInput($event, 'amount')" placeholder="e.g. 5,000,000"
-            [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched">
-          <div class="invalid-feedback">Valid amount is required.</div>
-        </div>
+
+        <ng-container *ngIf="isJobMode">
+          <div class="col-12">
+            <label class="form-label">Job / Work Done <span class="text-danger">*</span></label>
+            <app-searchable-select formControlName="jobRateId" [options]="jobOptions"
+              [placeholder]="loadingJobs ? 'Loading jobs...' : 'Select job (e.g. Brick laying)...'"
+              searchPlaceholder="Search jobs..." [clearable]="false">
+            </app-searchable-select>
+            <div class="text-danger small mt-1" *ngIf="form.get('jobRateId')?.invalid && form.get('jobRateId')?.touched">Job is required.</div>
+            <div class="small text-muted mt-1" *ngIf="!loadingJobs && jobOptions.length === 0">
+              No jobs yet — add them under <b>Job Rates</b> in the main menu.
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Quantity Done <span class="text-danger">*</span>
+              <span class="text-muted fw-normal" *ngIf="selectedJob">({{selectedJob.unit}})</span></label>
+            <input class="form-control" type="number" min="0" step="any" formControlName="quantity" placeholder="e.g. 1200"
+              [class.is-invalid]="form.get('quantity')?.invalid && form.get('quantity')?.touched">
+            <div class="invalid-feedback">Quantity is required.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Rate per {{selectedJob?.unit || 'unit'}} (TZS) <span class="text-danger">*</span></label>
+            <input class="form-control" type="number" min="0" step="any" formControlName="unitRate"
+              [class.is-invalid]="form.get('unitRate')?.invalid && form.get('unitRate')?.touched">
+            <div class="invalid-feedback">Rate is required.</div>
+          </div>
+          <div class="col-12">
+            <div class="job-calc">
+              <span>{{(form.get('quantity')?.value || 0) | number}} {{selectedJob?.unit}} × {{(form.get('unitRate')?.value || 0) | number}} TZS</span>
+              <b>= {{jobAmount | number}} TZS</b>
+            </div>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Description <span class="text-muted fw-normal">(optional — auto-filled from job)</span></label>
+            <input class="form-control" formControlName="description" placeholder="e.g. Ground floor walls, Block A">
+          </div>
+        </ng-container>
+
+        <ng-container *ngIf="!isJobMode">
+          <div class="col-12">
+            <label class="form-label">Description <span class="text-danger">*</span></label>
+            <input class="form-control" formControlName="description" placeholder="Payment description"
+              [class.is-invalid]="form.get('description')?.invalid && form.get('description')?.touched">
+            <div class="invalid-feedback">Description is required.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Amount <span class="text-danger">*</span></label>
+            <input class="form-control" type="text" [value]="form.get('amount')?.value ? (form.get('amount')?.value | number) : ''"
+              (input)="formatAmountInput($event, 'amount')" placeholder="e.g. 5,000,000"
+              [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched">
+            <div class="invalid-feedback">Valid amount is required.</div>
+          </div>
+        </ng-container>
         <div class="col-md-6">
           <label class="form-label">Currency</label>
           <select class="form-control" formControlName="currency">
             <option>TZS</option><option>USD</option><option>EUR</option>
           </select>
         </div>
-        <div class="col-md-6">
+        <div class="col-12">
           <label class="form-label">Date <span class="text-danger">*</span></label>
           <input class="form-control" type="date" formControlName="date"
             [class.is-invalid]="form.get('date')?.invalid && form.get('date')?.touched">
           <div class="invalid-feedback">Date is required.</div>
         </div>
-        <div class="col-md-6">
-          <label class="form-label">Due Date</label>
-          <input class="form-control" type="date" formControlName="dueDate">
-        </div>
         <div class="col-12">
-          <label class="form-label">Status <span class="text-danger">*</span></label>
-          <select class="form-control" formControlName="status">
-            <option>Open</option>
-            <option>Pending Approval</option>
-            <option>Approved</option>
-            <option>Paid</option>
-            <option>Overdue</option>
-          </select>
+          <div class="small text-muted d-flex align-items-start" style="gap:6px">
+            <i class="fa fa-route mt-1"></i>
+            <span>Workflow: saved as <b>Pending Approval</b> → approved by someone else (not the creator) → paid with the recipient's fingerprint.</span>
+          </div>
         </div>
       </div>
-      <div class="modal-panel-footer mt-4">
-        <button type="button" class="btn btn-light" (click)="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary" [disabled]="saving">
-          <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>
-          {{editMode ? 'Update Payment' : 'Save Payment'}}
-        </button>
-      </div>
-    </form>
-  </div>
+    </div>
+    <div class="modal-panel-footer p-3 bg-light" style="flex-shrink:0">
+      <button type="button" class="btn btn-light" (click)="closeModal()">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving">
+        <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>
+        {{editMode ? 'Update Payment' : 'Save Payment'}}
+      </button>
+    </div>
+  </form>
 </div>
+
+<!-- PAYMENT FINGERPRINT (pay / verify) -->
+<app-payment-fingerprint-dialog *ngIf="fingerprintTarget"
+  [projectId]="projectId"
+  [payment]="fingerprintTarget.payment"
+  [mode]="fingerprintTarget.mode"
+  (closed)="fingerprintTarget = null"
+  (done)="loadPayments()">
+</app-payment-fingerprint-dialog>
+
+<!-- PAYMENT HISTORY YA FUNDI -->
+<app-technician-payment-history *ngIf="historyTechnicianId"
+  [technicianId]="historyTechnicianId"
+  [projectId]="projectId"
+  (closed)="historyTechnicianId = null">
+</app-technician-payment-history>

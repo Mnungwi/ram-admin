@@ -126,6 +126,7 @@
                   </td>
                   <td class="text-center" (click)="$event.stopPropagation()">
                     <div class="d-flex justify-content-center gap-1">
+                      <button *ngIf="auth.hasPermission('payment:view')" class="tc-icon-btn" title="Payment history" (click)="historyTechId = t.id"><i class="fa fa-history"></i></button>
                       <button *ngIf="auth.hasPermission('technician:update')" class="tc-icon-btn" title="Edit" (click)="openEditTech(t)"><i class="fa fa-edit"></i></button>
                       <button *ngIf="auth.hasPermission('technician:delete')" class="tc-icon-btn danger" title="Delete" (click)="deleteTech(t)"><i class="fa fa-trash"></i></button>
                     </div>
@@ -195,6 +196,9 @@
         </div>
       </div>
       <div class="col-md-6 d-flex align-items-center justify-content-end gap-2">
+        <button *ngIf="auth.hasPermission('payment:view')" class="btn btn-outline-secondary btn-sm" (click)="historyTechId = selectedTech.id">
+          <i class="fa fa-history me-1"></i> Payment History
+        </button>
         <button *ngIf="auth.hasPermission('technician:update')" class="btn btn-outline-primary btn-sm" (click)="openEditTech(selectedTech)">
           <i class="fa fa-edit me-1"></i> Edit
         </button>
@@ -421,3 +425,6 @@
     </div>
   </div>
 </div>
+
+<!-- PAYMENT HISTORY YA FUNDI -->
+<app-technician-payment-history *ngIf="historyTechId" [technicianId]="historyTechId" (closed)="historyTechId = null"></app-technician-payment-history>

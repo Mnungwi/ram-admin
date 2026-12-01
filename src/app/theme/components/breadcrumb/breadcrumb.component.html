@@ -1,9 +1,32 @@
-<ol class="breadcrumb" *ngIf="router.url != '/'">  
-    <li *ngIf="router.url != '/'" class="breadcrumb-item">
-        <a routerLink="/" (click)="closeSubMenus()"><i class="fa fa-home mr-2"></i>Home</a>
-    </li>
-    <li *ngFor="let breadcrumb of breadcrumbs; let i = index;" class="breadcrumb-item">
-        <a [hidden]="i == (breadcrumbs.length - 1)" [routerLink]="[breadcrumb.url]">{{breadcrumb.name}}</a>          
-        <span [hidden]="i != (breadcrumbs.length - 1)"><i *ngIf="router.url == '/'" class="fa fa-home mr-2"></i><b>{{breadcrumb.name}}</b></span>
-    </li>
-</ol>
+<nav class="xbc" *ngIf="!isHome" aria-label="Breadcrumb">
+  <button type="button" class="xbc-back" (click)="back()" title="Go back">
+    <i class="fa fa-arrow-left"></i>
+  </button>
+
+  <div class="xbc-icon"><i class="fa {{ sectionIcon }}"></i></div>
+
+  <div class="xbc-main">
+    <div class="xbc-title" *ngIf="current">
+      <span [class.xbc-loading]="current.loading">{{ current.label }}</span>
+      <span class="xbc-badge" *ngIf="current.badge"><i class="fa fa-lock me-1"></i>{{ current.badge }}</span>
+    </div>
+    <ol class="xbc-trail">
+      <li>
+        <a routerLink="/" (click)="closeSubMenus()" title="Home"><i class="fa fa-house"></i><span class="xbc-hide-sm">Home</span></a>
+      </li>
+      <li *ngFor="let c of crumbs; let last = last; let i = index" [class.xbc-mid]="i > 0 && !last" [class.xbc-last]="last">
+        <i class="fa fa-chevron-right xbc-sep"></i>
+        <a *ngIf="!last" [routerLink]="c.url" [queryParams]="c.queryParams || null" [class.xbc-loading]="c.loading">
+          <i *ngIf="c.icon" class="fa {{ c.icon }} xbc-crumb-icon"></i>{{ c.label }}
+          <i *ngIf="c.badge" class="fa fa-lock xbc-lock" [title]="c.badge"></i>
+        </a>
+        <span *ngIf="last" class="xbc-current" [class.xbc-loading]="c.loading">{{ c.label }}</span>
+      </li>
+      <li class="xbc-ellipsis" *ngIf="crumbs.length > 2"><i class="fa fa-chevron-right xbc-sep"></i>…</li>
+    </ol>
+  </div>
+
+  <div class="xbc-date xbc-hide-sm">
+    <i class="fa fa-calendar-day me-1"></i>{{ today | date:'EEE, d MMM y' }}
+  </div>
+</nav>

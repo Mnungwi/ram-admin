@@ -1,3 +1,5 @@
+import { FileDropComponent } from '../../../../shared/components/file-drop/file-drop.component';
+import { LetterFollowupComponent } from '../../../../shared/components/letter-followup/letter-followup.component';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
@@ -10,11 +12,12 @@ import { resolveAvatarUrl } from '../../../../core/utils/avatar.util';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { DomSanitizer } from '@angular/platform-browser';
 import Swal from 'sweetalert2';
+import { DocumentViewerService } from '../../../../core/services/document-viewer.service';
 
 @Component({
   selector: 'app-letters',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, CKEditorModule, SearchableSelectComponent, LetterFollowupComponent, FileDropComponent],
   templateUrl: './letters.component.html',
   styleUrls: ['./letters.component.css'],
 })
@@ -91,6 +94,7 @@ export class LettersComponent implements OnInit {
     private sanitizer: DomSanitizer,
     public auth: AuthService,
     public themeSvc: ThemeService,
+    private viewer: DocumentViewerService,
   ) {}
 
   ngOnInit(): void {
@@ -329,10 +333,10 @@ export class LettersComponent implements OnInit {
       url = URL.createObjectURL(this.attachmentFile);
       name = this.attachmentFile.name;
     } else if (this.previewLetter && this.previewLetter.attachmentFileName) {
-      url = this.letterSvc.getAttachmentDownloadUrl(this.previewLetter.id);
+      url = this.letterSvc.getAttachmentDownloadUrl(this.previewLetter.id, undefined, undefined, this.previewLetter.viewToken);
       name = this.previewLetter.attachmentFileName;
     } else if (this.selectedLetter && this.selectedLetter.attachmentFileName) {
-      url = this.letterSvc.getAttachmentDownloadUrl(this.selectedLetter.id);
+      url = this.letterSvc.getAttachmentDownloadUrl(this.selectedLetter.id, undefined, undefined, this.selectedLetter.viewToken);
       name = this.selectedLetter.attachmentFileName;
     }
 
@@ -359,7 +363,7 @@ export class LettersComponent implements OnInit {
     } else {
       const letterId = this.selectedLetter?.id || this.previewLetter?.id;
       if (letterId) {
-        url = this.letterSvc.getAttachmentDownloadUrl(letterId, att, index);
+        url = this.letterSvc.getAttachmentDownloadUrl(letterId, att, index, (this.selectedLetter || this.previewLetter)?.viewToken);
       }
     }
 
@@ -389,10 +393,9 @@ export class LettersComponent implements OnInit {
       a.href = URL.createObjectURL(this.attachmentFile);
       a.download = this.attachmentFile.name;
       a.click();
-    } else if (this.previewLetter) {
-      window.open(this.letterSvc.getAttachmentDownloadUrl(this.previewLetter.id) + '?download=true', '_blank');
-    } else if (this.selectedLetter) {
-      window.open(this.letterSvc.getAttachmentDownloadUrl(this.selectedLetter.id) + '?download=true', '_blank');
+    } else if (this.previewLetter || this.selectedLetter) {
+      const l = this.previewLetter || this.selectedLetter;
+      this.viewer.download(this.letterSvc.getAttachmentDownloadUrl(l.id, undefined, undefined, l.viewToken), l.attachmentFileName || l.attachments?.[0]?.fileName || 'attachment');
     }
   }
 
@@ -527,6 +530,26 @@ export class LettersComponent implements OnInit {
     this.switchView('details');
   }
 
+  /** Follow-up / dispatch saved → refresh the letter and the list */
+  onLetterChanged(): void {
+    const id = this.selectedLetter?.id;
+    if (!id) return;
+    this.letterSvc.getOne(id).subscribe({ next: (res: any) => (this.selectedLetter = res.data?.letter || res.data) });
+    this.load();
+  }
+
+  /** Small badge for urgent letters that are waiting for action */
+  followBadge(l: any): { text: string; cls: string } | null {
+    if (l?.followUpStatus === 'done' && l.dueDate) return { text: 'Action taken', cls: 'fu-done' };
+    if (l?.followUpStatus !== 'pending' || !l.dueDate) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(l.dueDate + 'T00:00:00').getTime() - today.getTime()) / 86400000);
+    if (days < 0) return { text: `${-days}d overdue`, cls: 'fu-late' };
+    if (days === 0) return { text: 'Due today', cls: 'fu-soon' };
+    return { text: `Due ${new Date(l.dueDate + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`, cls: days <= 3 ? 'fu-soon' : 'fu-ok' };
+  }
+
   loadProjectStakeholders(): void {
     this.projectSvc.getStakeholders(this.projectId).subscribe({
       next: (res: any) => {
@@ -622,6 +645,7 @@ export class LettersComponent implements OnInit {
       projectName: [this.projectName],
       type: ['outgoing'],
       priority: ['normal'],
+      dueDate: [''], // urgent letters only — follow-up alerts if nothing is done by then
       letterDate: [new Date().toISOString().split('T')[0], Validators.required],
       referenceNo: [''],
       subTitle: [''],
@@ -765,6 +789,7 @@ export class LettersComponent implements OnInit {
       projectName: [this.projectName],
       type: [l.type || 'outgoing'],
       priority: [l.priority || 'normal'],
+      dueDate: [l.dueDate || ''],
       letterDate: [l.letterDate ? l.letterDate.substring(0, 10) : new Date().toISOString().split('T')[0], Validators.required],
       referenceNo: [l.letterNo || l.referenceNo || ''],
       subTitle: [l.subTitle || ''],
@@ -801,6 +826,11 @@ export class LettersComponent implements OnInit {
       Swal.fire('Attachment required', 'Please attach the letter file — it was marked as written outside the system.', 'warning');
       return;
     }
+    if (this.form.value.priority === 'urgent' && !this.form.value.dueDate) {
+      Swal.fire('Due date required', 'Urgent letters need a due date — the date by which a response / action is expected.', 'warning');
+      return;
+    }
+    if (this.form.value.priority !== 'urgent') this.form.patchValue({ dueDate: '' });
     this.saving = true;
 
     // Compile CC List from selected stakeholders (collect only stakeholder IDs)
@@ -1007,8 +1037,19 @@ export class LettersComponent implements OnInit {
     this.previewLetter = null;
   }
 
+  /** Attachment za barua kwenye viewer (modal) — preview + download, si tab mpya */
   downloadAttachment(l: any): void {
-    window.open(this.letterSvc.getAttachmentDownloadUrl(l.id) + '?download=true', '_blank');
+    const list = l.attachments?.length ? l.attachments : [{ fileName: l.attachmentFileName }];
+    this.viewer.open(
+      list.map((att: any, i: number) => ({
+        name: att.fileName || att.title || `Attachment ${i + 1}`,
+        url: l.attachments?.length ? this.letterSvc.getAttachmentDownloadUrl(l.id, att, i, l.viewToken) : this.letterSvc.getAttachmentDownloadUrl(l.id, undefined, undefined, l.viewToken),
+        mimeType: att.mimeType,
+        size: att.fileSize,
+      })),
+      0,
+      l.subject || l.letterNo || '',
+    );
   }
 
   canEdit(l: any): boolean { return l.status !== 'Sent'; }

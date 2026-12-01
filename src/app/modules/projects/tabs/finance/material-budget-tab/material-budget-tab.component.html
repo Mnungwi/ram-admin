@@ -1,0 +1,290 @@
+<div *ngIf="loading && !items.length" class="text-center py-5">
+  <div class="spinner-border text-primary"></div>
+</div>
+
+<ng-container *ngIf="!loading || items.length">
+  <!-- ALERT: 75% / exceeded -->
+  <div class="mb-alert" *ngIf="summary.level !== 'ok' || flagged.length"
+    [class.mb-alert-danger]="summary.level === 'exceeded' || summary.exceededCount > 0">
+    <div class="mb-alert-icon">
+      <i class="fa" [ngClass]="summary.exceededCount > 0 || summary.level === 'exceeded' ? 'fa-exclamation-circle' : 'fa-exclamation-triangle'"></i>
+    </div>
+    <div class="flex-grow-1">
+      <div class="fw-semibold">
+        <ng-container *ngIf="summary.level === 'exceeded'">Material budget exceeded</ng-container>
+        <ng-container *ngIf="summary.level !== 'exceeded'">Material usage alert</ng-container>
+      </div>
+      <div class="small">
+        Overall used <b>{{fmt(summary.totalUsed)}} TZS</b> of <b>{{fmt(summary.totalBudget)}} TZS</b>
+        (<b>{{fmt(summary.pct)}}%</b>) — balance <b [class.text-danger]="summary.balance < 0">{{fmt(summary.balance)}} TZS</b>.
+        <span *ngIf="flagged.length">{{flagged.length}} material(s) have reached {{summary.warningPct}}% or more of their budget:</span>
+      </div>
+      <div class="mb-alert-list" *ngIf="flagged.length">
+        <button type="button" class="mb-alert-chip" *ngFor="let f of flagged" [class.danger]="f.level === 'exceeded'"
+          (click)="openTransactions(f)" title="See every transaction of {{f.product?.name}} — who requested, ordered, received and was given it">
+          {{f.product?.name}}: {{fmt(f.usedQty)}} / {{fmt(f.quantity)}} {{f.unit}}
+          · bal {{fmt(f.balanceQty)}} · {{fmt(usedPct(f))}}%
+          <i class="fa fa-arrow-right ms-1"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-3 col-6">
+      <div class="mb-stat">
+        <div class="mb-stat-lbl">Material Budget</div>
+        <div class="mb-stat-val">{{fmt(summary.totalBudget)}} <small>TZS</small></div>
+        <div class="xsmall text-muted">{{items.length}} materials</div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="mb-stat">
+        <div class="mb-stat-lbl">Actual Used (LPOs)</div>
+        <div class="mb-stat-val" [style.color]="barColor(summary.level)">{{fmt(summary.totalUsed)}} <small>TZS</small></div>
+        <div class="progress mt-1" style="height:6px">
+          <div class="progress-bar" [style.width]="(summary.pct > 100 ? 100 : summary.pct) + '%'" [style.background]="barColor(summary.level)"></div>
+        </div>
+        <div class="xsmall text-muted mt-1">{{fmt(summary.pct)}}% of budget</div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="mb-stat">
+        <div class="mb-stat-lbl">Balance</div>
+        <div class="mb-stat-val" [class.text-danger]="summary.balance < 0" [class.text-success]="summary.balance >= 0">{{fmt(summary.balance)}} <small>TZS</small></div>
+        <div class="xsmall text-muted">Alert at {{summary.warningPct}}% used</div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="mb-stat">
+        <div class="mb-stat-lbl">Purchased outside budget</div>
+        <div class="mb-stat-val" [class.text-warning]="summary.outOfBudgetAmount > 0">{{fmt(summary.outOfBudgetAmount)}} <small>TZS</small></div>
+        <div class="xsmall text-muted">{{outOfBudget.length}} item(s)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHART -->
+  <div class="card mb-3" *ngIf="items.length">
+    <div class="card-body">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <div>
+          <h6 class="fw-semibold mb-0">Material Budget vs Actual Used</h6>
+          <div class="xsmall text-muted">Showing top {{chartItems.length}} of {{items.length}} materials</div>
+        </div>
+        <div class="chart-modes">
+          <button type="button" [class.active]="chartMode === 'used'" (click)="setChartMode('used')">Most used</button>
+          <button type="button" [class.active]="chartMode === 'budget'" (click)="setChartMode('budget')">Largest budget</button>
+          <button type="button" [class.active]="chartMode === 'flagged'" (click)="setChartMode('flagged')">
+            Alerts <span class="badge-count" *ngIf="flagged.length">{{flagged.length}}</span>
+          </button>
+        </div>
+      </div>
+      <div class="chart-legend small text-muted mb-2">
+          <span><span class="legend-dot" style="background:#22c55e"></span> Below {{summary.warningPct}}%</span>
+          <span><span class="legend-dot" style="background:#f59e0b"></span> {{summary.warningPct}}–100%</span>
+          <span><span class="legend-dot" style="background:#ef4444"></span> Over budget</span>
+          <span><span class="legend-dot" style="background:#bfdbfe"></span> Budget</span>
+      </div>
+      <div *ngIf="!chartItems.length" class="text-center text-muted small py-4">
+        <ng-container *ngIf="chartMode === 'used'">No material has been purchased (LPO) yet.</ng-container>
+        <ng-container *ngIf="chartMode === 'flagged'">No material has reached {{summary.warningPct}}% of its budget.</ng-container>
+      </div>
+      <div [hidden]="!chartItems.length" style="position:relative" [style.height.px]="chartHeight">
+        <canvas #chartCanvas></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE -->
+  <div class="card">
+    <div class="card-body">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <h6 class="fw-semibold mb-0">Materials</h6>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <div class="mb-search">
+            <i class="fa fa-search"></i>
+            <input type="text" placeholder="Search material..." [(ngModel)]="search" (ngModelChange)="onFilterChange()">
+          </div>
+          <select class="form-control form-control-sm" style="width:140px" [(ngModel)]="levelFilter" (ngModelChange)="onFilterChange()">
+            <option value="">All</option>
+            <option value="ok">OK</option>
+            <option value="warning">Warning (≥{{summary.warningPct}}%)</option>
+            <option value="exceeded">Over budget</option>
+          </select>
+          <button *ngIf="canEdit" class="btn btn-outline-primary btn-sm" (click)="showCopy = true" title="Copy material budget lines from another project">
+            <i class="fa fa-copy me-1"></i> Copy from project
+          </button>
+          <button *ngIf="canEdit" class="btn btn-primary btn-sm" (click)="openAdd()">
+            <i class="fa fa-plus me-1"></i> Add Material
+          </button>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-header">
+            <tr>
+              <th>#</th>
+              <th>Material</th>
+              <th class="text-right">Budget Qty</th>
+              <th class="text-right">Unit Price</th>
+              <th class="text-right">Budget Total</th>
+              <th class="text-right">Used Qty</th>
+              <th class="text-right">Used Amount</th>
+              <th class="text-right">Balance</th>
+              <th style="min-width:130px">Usage</th>
+              <th *ngIf="canEdit">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let i of pagedItems; let n = index" [class.row-warning]="i.level === 'warning'" [class.row-danger]="i.level === 'exceeded'">
+              <td class="text-muted">{{rowNumber(n)}}</td>
+              <td>
+                <button type="button" class="mb-link" (click)="openTransactions(i)" title="Transactions: requested, ordered, received, issued">
+                  <span class="fw-medium">{{i.product?.name}}</span>
+                  <i class="fa fa-clock-rotate-left"></i>
+                </button>
+                <div class="xsmall text-muted">{{i.product?.code}}</div>
+              </td>
+              <td class="text-right text-nowrap">{{fmt(i.quantity)}} <span class="xsmall text-muted">{{i.unit}}</span></td>
+              <td class="text-right text-nowrap">{{fmt(i.unitPrice)}}</td>
+              <td class="text-right fw-semibold text-nowrap">{{fmt(i.budgetAmount)}}</td>
+              <td class="text-right text-nowrap">{{fmt(i.usedQty)}}</td>
+              <td class="text-right text-nowrap">{{fmt(i.usedAmount)}}</td>
+              <td class="text-right text-nowrap" [class.text-danger]="i.balanceAmount < 0 || i.balanceQty < 0">
+                {{fmt(i.balanceQty)}} <span class="xsmall">{{i.unit}}</span>
+                <div class="xsmall">{{fmt(i.balanceAmount)}} TZS</div>
+              </td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height:6px">
+                    <div class="progress-bar" [style.width]="(usedPct(i) > 100 ? 100 : usedPct(i)) + '%'" [style.background]="barColor(i.level)"></div>
+                  </div>
+                  <span class="xsmall fw-semibold" [style.color]="barColor(i.level)">{{fmt(usedPct(i))}}%</span>
+                </div>
+                <span class="lvl-badge" [ngClass]="'lvl-' + i.level" *ngIf="i.level !== 'ok'">{{levelLabel(i.level)}}</span>
+              </td>
+              <td *ngIf="canEdit">
+                <div class="action-btns">
+                  <button class="btn-icon" title="Edit" (click)="openEdit(i)"><i class="fa fa-edit"></i></button>
+                  <button class="btn-icon danger" title="Remove" (click)="remove(i)"><i class="fa fa-trash"></i></button>
+                </div>
+              </td>
+            </tr>
+            <tr class="table-footer-row fw-semibold" *ngIf="filteredItems.length">
+              <td colspan="4" class="text-end">Total</td>
+              <td class="text-right text-primary text-nowrap">{{fmt(summary.totalBudget)}}</td>
+              <td></td>
+              <td class="text-right text-nowrap">{{fmt(summary.totalUsed)}}</td>
+              <td class="text-right text-nowrap" [class.text-danger]="summary.balance < 0">{{fmt(summary.balance)}}</td>
+              <td [attr.colspan]="canEdit ? 2 : 1"></td>
+            </tr>
+            <tr *ngIf="!filteredItems.length">
+              <td [attr.colspan]="canEdit ? 10 : 9" class="text-center text-muted py-4">
+                <i class="fa fa-cubes fa-2x d-block mb-2"></i>
+                No materials in the budget yet.
+                <span *ngIf="canEdit">Click <b>Add Material</b> to start.</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div class="mb-pager" *ngIf="filteredItems.length">
+        <div class="d-flex align-items-center gap-2 small text-muted">
+          Showing <b>{{pageStart}}</b>–<b>{{pageEnd}}</b> of <b>{{filteredItems.length}}</b>
+          <select class="form-control form-control-sm" style="width:auto" [(ngModel)]="pageSize" (ngModelChange)="onFilterChange()">
+            <option *ngFor="let s of pageSizes" [ngValue]="s">{{s}} / page</option>
+          </select>
+        </div>
+        <div class="mb-pages" *ngIf="totalPages > 1">
+          <button type="button" [disabled]="page === 1" (click)="goTo(page - 1)"><i class="fa fa-chevron-left"></i></button>
+          <button type="button" *ngFor="let p of pageNumbers" [class.active]="p === page" [class.gap]="p === '…'" [disabled]="p === '…'" (click)="goTo(p)">{{p}}</button>
+          <button type="button" [disabled]="page === totalPages" (click)="goTo(page + 1)"><i class="fa fa-chevron-right"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PURCHASED OUTSIDE BUDGET -->
+  <div class="card mt-3" *ngIf="outOfBudget.length">
+    <div class="card-body">
+      <h6 class="fw-semibold mb-1">Purchased outside the material budget</h6>
+      <div class="small text-muted mb-2">LPO items whose material is not in this budget. Add them to the budget to track them.</div>
+      <table class="table table-sm mb-0">
+        <thead class="table-header"><tr><th>Material / Item</th><th>Ref</th><th class="text-right">Qty</th><th class="text-right">Amount</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let o of outOfBudget">
+            <td>{{o.name}}</td>
+            <td class="small text-muted">{{o.code || '—'}}</td>
+            <td class="text-right">{{fmt(o.quantity)}}</td>
+            <td class="text-right">{{fmt(o.amount)}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</ng-container>
+
+<!-- MODAL -->
+<div class="modal-overlay" *ngIf="showModal" (click)="closeModal()"></div>
+<div class="modal-panel" *ngIf="showModal">
+  <div class="modal-panel-header">
+    <h6 class="mb-0">{{editItem ? 'Edit Material Budget' : 'Add Material to Budget'}}</h6>
+    <button class="btn-close-panel" (click)="closeModal()"><i class="fa fa-times"></i></button>
+  </div>
+  <div class="modal-panel-body" *ngIf="form">
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Material <span class="text-danger">*</span></label>
+          <app-searchable-select formControlName="productId" [options]="productOptions"
+            placeholder="Select material..." searchPlaceholder="Search products..." [clearable]="false">
+          </app-searchable-select>
+          <div class="text-danger small mt-1" *ngIf="form.get('productId')?.invalid && form.get('productId')?.touched">Material is required.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Quantity <span class="text-danger">*</span></label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="quantity"
+            [class.is-invalid]="form.get('quantity')?.invalid && form.get('quantity')?.touched">
+          <div class="invalid-feedback">Quantity is required.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Unit of Measure</label>
+          <input class="form-control" formControlName="unit" placeholder="e.g. Bags, Pcs, Tonne">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Current Unit Price (TZS) <span class="text-danger">*</span></label>
+          <input class="form-control" type="number" min="0" step="any" formControlName="unitPrice"
+            [class.is-invalid]="form.get('unitPrice')?.invalid && form.get('unitPrice')?.touched">
+          <div class="invalid-feedback">Unit price is required.</div>
+        </div>
+        <div class="col-12">
+          <div class="mb-total">
+            <span>Total</span>
+            <b>{{fmt(formTotal)}} TZS</b>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" rows="2" formControlName="notes"></textarea>
+        </div>
+      </div>
+      <div class="modal-panel-footer mt-4">
+        <button type="button" class="btn btn-light" (click)="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="saving">
+          <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>
+          {{editItem ? 'Update' : 'Add to Budget'}}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Every movement of the selected material (who requested / ordered / received / was given it) -->
+<app-material-transactions [projectId]="projectId" [productId]="txProductId" (closed)="txProductId = null"></app-material-transactions>
+
+<app-copy-plan-dialog *ngIf="showCopy" [projectId]="projectId" start="materials" (closed)="showCopy = false; $event && load()"></app-copy-plan-dialog>

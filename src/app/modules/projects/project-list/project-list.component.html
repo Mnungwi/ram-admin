@@ -1,10 +1,6 @@
 <!-- TOPBAR -->
-<div class="topbar">
-  <div class="topbar-breadcrumb">
-    <a routerLink="/dashboard">Dashboard</a>
-    <span class="separator"><i class="fa fa-chevron-right" style="font-size:10px"></i></span>
-    <span class="current">Projects</span>
-  </div>
+<!-- <div class="topbar">
+  <div class="topbar-breadcrumb"></div>
   <div class="topbar-right">
     <div class="topbar-search">
       <i class="fa fa-search"></i>
@@ -22,7 +18,7 @@
       </div>
     </div>
   </div>
-</div>
+</div> -->
 
 <!-- PAGE CONTENT -->
 <div class="page-content fade-in">
@@ -76,18 +72,23 @@
               <td style="color:var(--text-muted);font-size:12px">{{i + 1}}</td>
               <td>
                 <div class="d-flex align-items-center gap-2">
-                  <img *ngIf="p.image" [src]="p.image" alt="" class="project-thumb" style="object-fit:cover;border-radius:6px;width:32px;height:32px">
+                  <img *ngIf="p.image" [src]="p.image" alt="" class="project-thumb"
+                    style="object-fit:cover;border-radius:6px;width:32px;height:32px">
                   <div *ngIf="!p.image" class="project-thumb">{{p.name[0]}}</div>
                   <div>
-                    <div style="font-weight:600;font-size:13px">{{p.name}}</div>
+                    <div style="font-weight:600;font-size:13px">{{p.name}}
+                      <span *ngIf="$any(p).restricted" class="pl-lock"
+                        title="You can see this project but not its details"><i class="fa fa-lock"></i> Summary
+                        only</span>
+                    </div>
                     <div style="font-size:11px;color:var(--text-secondary)">{{p.projectCode}}</div>
                   </div>
                 </div>
               </td>
               <td style="font-size:13px">{{p.clientInfo?.name || p.client || '—'}}</td>
               <td><span class="badge" [ngClass]="getStatusClass(p.status)">
-                {{ p.status }}
-              </span></td>
+                  {{ p.status }}
+                </span></td>
               <td style="min-width:130px">
                 <div class="d-flex align-items-center" style="gap:8px">
                   <div class="progress" style="flex:1;height:6px">
@@ -96,21 +97,29 @@
                   <span style="font-size:12px;font-weight:600;min-width:32px">{{p.progress}}%</span>
                 </div>
               </td>
-              <td style="font-size:13px;font-weight:500">{{ (p.totalBudget || 0) | currencyShort }}</td>
+              <td style="font-size:13px;font-weight:500">
+                <span *ngIf="!$any(p).restricted">{{ (p.totalBudget || 0) | currencyShort }}</span>
+                <span *ngIf="$any(p).restricted" class="text-muted" title="Hidden"><i class="fa fa-lock"></i></span>
+              </td>
               <td style="font-size:12px">{{p.startDate}}</td>
               <td style="font-size:12px">{{p.endDate}}</td>
-              <td style="font-size:13px">{{p.projectManager || 'N/A'}}</td>
+              <td style="font-size:13px">{{ getProjectManager(p) }}</td>
               <td class="text-center">
                 <div class="d-flex align-items-center justify-content-center" style="gap:6px">
-                  <a [routerLink]="['/projects', p.id]" class="btn btn-icon btn-outline-primary" title="View">
-                    <i class="fa fa-eye"></i>
+                  <a [routerLink]="['/projects', p.id]" class="btn btn-icon btn-outline-primary"
+                    [title]="$any(p).restricted ? 'View summary' : 'View'">
+                    <i class="fa" [ngClass]="$any(p).restricted ? 'fa-lock' : 'fa-eye'"></i>
                   </a>
-                  <button class="btn btn-icon btn-outline-secondary" title="Edit" (click)="openEditModal(p)">
-                    <i class="fa fa-edit"></i>
-                  </button>
-                  <button class="btn btn-icon btn-outline-danger" title="Delete" (click)="deleteProject(p)">
-                    <i class="fa fa-trash"></i>
-                  </button>
+                  <ng-container *ngIf="!$any(p).restricted">
+                    <button *ngIf="auth.hasPermission('project:update')" class="btn btn-icon btn-outline-secondary"
+                      title="Edit" (click)="openEditModal(p)">
+                      <i class="fa fa-edit"></i>
+                    </button>
+                    <button *ngIf="auth.hasPermission('project:delete')" class="btn btn-icon btn-outline-danger"
+                      title="Delete" (click)="deleteProject(p)">
+                      <i class="fa fa-trash"></i>
+                    </button>
+                  </ng-container>
                 </div>
               </td>
             </tr>
@@ -125,9 +134,11 @@
       </div>
 
       <!-- PAGINATION -->
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-center p-3 border-top gap-3" *ngIf="totalItems > 0">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-center p-3 border-top gap-3"
+        *ngIf="totalItems > 0">
         <div class="text-muted" style="font-size:12px">
-          Showing {{ (currentPage - 1) * pageSize + 1 }} to {{ min(currentPage * pageSize, totalItems) }} of {{ totalItems }} projects
+          Showing {{ (currentPage - 1) * pageSize + 1 }} to {{ min(currentPage * pageSize, totalItems) }} of {{
+          totalItems }} projects
         </div>
         <nav>
           <ul class="pagination pagination-sm mb-0">
@@ -159,14 +170,16 @@
       <i class="fa fa-times"></i>
     </button>
   </div>
-  <div class="modal-body" style="overflow-y:auto;max-height:85vh">
+  <div class="modal-body" style="overflow-y:auto;flex:1 1 auto;min-height:0">
     <form [formGroup]="form" (ngSubmit)="onSubmit()">
       <div class="row">
         <div class="col-md-6 mb-3">
           <label class="form-label">Project Name <span class="text-danger">*</span></label>
           <input class="form-control" formControlName="name" placeholder="e.g. Airport Expansion">
-          <div class="invalid-feedback d-block" *ngIf="f['name'].touched && f['name'].errors?.['required']">Project name is required.</div>
-          <div class="invalid-feedback d-block" *ngIf="f['name'].touched && f['name'].errors?.['minlength']">Minimum 3 characters.</div>
+          <div class="invalid-feedback d-block" *ngIf="f['name'].touched && f['name'].errors?.['required']">Project name
+            is required.</div>
+          <div class="invalid-feedback d-block" *ngIf="f['name'].touched && f['name'].errors?.['minlength']">Minimum 3
+            characters.</div>
         </div>
         <div class="col-12 mb-3">
           <label class="form-label small text-muted">🇹🇿 Kiswahili — Project Name (auto-tafsiri ikiachwa wazi)</label>
@@ -175,7 +188,8 @@
         <div class="col-md-6 mb-3">
           <label class="form-label">Project Code <span class="text-danger">*</span></label>
           <input class="form-control" formControlName="projectCode" placeholder="e.g. ZAE-2026-001">
-          <div class="invalid-feedback d-block" *ngIf="f['projectCode'].touched && f['projectCode'].errors?.['required']">Project code is required.</div>
+          <div class="invalid-feedback d-block"
+            *ngIf="f['projectCode'].touched && f['projectCode'].errors?.['required']">Project code is required.</div>
         </div>
         <!-- CLIENT -->
         <div class="col-md-6 mb-3">
@@ -199,18 +213,22 @@
         <div class="col-md-6 mb-3">
           <label class="form-label">Start Date <span class="text-danger">*</span></label>
           <input class="form-control" type="date" formControlName="startDate">
-          <div class="invalid-feedback d-block" *ngIf="f['startDate'].touched && f['startDate'].errors?.['required']">Start date is required.</div>
+          <div class="invalid-feedback d-block" *ngIf="f['startDate'].touched && f['startDate'].errors?.['required']">
+            Start date is required.</div>
         </div>
         <div class="col-md-6 mb-3">
           <label class="form-label">End Date <span class="text-danger">*</span></label>
           <input class="form-control" type="date" formControlName="endDate">
-          <div class="invalid-feedback d-block" *ngIf="f['endDate'].touched && f['endDate'].errors?.['required']">End date is required.</div>
+          <div class="invalid-feedback d-block" *ngIf="f['endDate'].touched && f['endDate'].errors?.['required']">End
+            date is required.</div>
         </div>
         <div class="col-md-8 mb-3">
           <label class="form-label">Total Budget <span class="text-danger">*</span></label>
           <input class="form-control" type="number" formControlName="totalBudget" placeholder="450000000">
-          <div class="invalid-feedback d-block" *ngIf="f['totalBudget'].touched && f['totalBudget'].errors?.['required']">Budget is required.</div>
-          <div class="invalid-feedback d-block" *ngIf="f['totalBudget'].touched && f['totalBudget'].errors?.['min']">Budget must be positive.</div>
+          <div class="invalid-feedback d-block"
+            *ngIf="f['totalBudget'].touched && f['totalBudget'].errors?.['required']">Budget is required.</div>
+          <div class="invalid-feedback d-block" *ngIf="f['totalBudget'].touched && f['totalBudget'].errors?.['min']">
+            Budget must be positive.</div>
         </div>
         <div class="col-md-4 mb-3">
           <label class="form-label">Currency</label>
@@ -236,14 +254,15 @@
           <label class="form-label">Cover Image</label>
           <div class="d-flex align-items-center gap-3">
             <img *ngIf="f['image'].value" [src]="f['image'].value" alt="Cover"
-                 style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border, #e5e7eb)">
+              style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border, #e5e7eb)">
             <div class="flex-grow-1">
               <div class="input-group">
                 <input class="form-control" formControlName="image" placeholder="No image selected" readonly>
                 <button class="btn btn-outline-secondary" type="button" (click)="openMediaPicker()">
                   <i class="fa fa-image mr-1"></i> Pick Image
                 </button>
-                <button class="btn btn-outline-danger" type="button" *ngIf="f['image'].value" (click)="clearImage()" title="Remove image">
+                <button class="btn btn-outline-danger" type="button" *ngIf="f['image'].value" (click)="clearImage()"
+                  title="Remove image">
                   <i class="fa fa-times"></i>
                 </button>
               </div>
@@ -269,8 +288,6 @@
   </div>
 </div>
 
-<app-media-library-modal *ngIf="showMediaModal"
-                          [multiSelect]="false"
-                          (close)="showMediaModal = false"
-                          (select)="onMediaSelected($event)">
+<app-media-library-modal *ngIf="showMediaModal" [multiSelect]="false" (close)="showMediaModal = false"
+  (select)="onMediaSelected($event)">
 </app-media-library-modal>

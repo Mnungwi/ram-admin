@@ -1,0 +1,116 @@
+<!-- ═══ FOLLOW-UP ═══════════════════════════════════════════════════════ -->
+<div class="lf-card" [ngClass]="'lf-' + status" *ngIf="isUrgent || status !== 'none'">
+  <div class="lf-head">
+    <div class="lf-ic"><i class="fa" [ngClass]="status === 'done' ? 'fa-circle-check' : 'fa-bell'"></i></div>
+    <div class="flex-grow-1">
+      <div class="lf-title">Follow-up</div>
+      <div class="lf-sub" *ngIf="status === 'none'">Urgent letter — set a due date to get reminders if nothing happens.</div>
+      <div class="lf-sub" *ngIf="status === 'pending'">Due <b>{{ letter.dueDate | date:'dd MMM yyyy' }}</b> · {{ dueText }}</div>
+      <div class="lf-sub" *ngIf="status === 'overdue'"><b>{{ dueText }}</b> (due {{ letter.dueDate | date:'dd MMM yyyy' }}) — no action recorded yet</div>
+      <div class="lf-sub" *ngIf="status === 'done'">Action taken {{ letter.actionTakenAt | date:'dd MMM yyyy, HH:mm' }}<span *ngIf="letter.actionTakenByName"> by {{ letter.actionTakenByName }}</span></div>
+    </div>
+    <span class="lf-pill" *ngIf="status === 'overdue'">OVERDUE</span>
+  </div>
+
+  <div class="lf-note" *ngIf="status === 'done' && letter.actionNote"><i class="fa fa-quote-left"></i> {{ letter.actionNote }}</div>
+
+  <p class="lf-help" *ngIf="status === 'overdue' || status === 'pending'">
+    <i class="fa fa-circle-info"></i>
+    <ng-container *ngIf="status === 'overdue'">
+      Reminders and an urgent <b>Follow up</b> event on the calendar have been sent to the people on this letter.
+      They repeat every 3 days until you record what was done (e.g. "IPC paid on …", "Reply received …").
+    </ng-container>
+    <ng-container *ngIf="status === 'pending'">
+      If nothing is recorded by the due date, the people on this letter get an alert and a follow-up event on the calendar.
+    </ng-container>
+  </p>
+
+  <!-- set / change due date -->
+  <div class="lf-row" *ngIf="canEdit && status !== 'done' && (editingDue || status === 'none')">
+    <input type="date" class="form-control form-control-sm" [(ngModel)]="dueInput" style="max-width:170px">
+    <button class="btn btn-sm btn-primary" (click)="saveDue()" [disabled]="!dueInput || savingFollowUp">Save due date</button>
+    <button class="btn btn-sm btn-link text-danger" *ngIf="letter.dueDate" (click)="removeDue()" [disabled]="savingFollowUp">Remove</button>
+    <button class="btn btn-sm btn-link" *ngIf="editingDue" (click)="editingDue = false">Cancel</button>
+  </div>
+
+  <!-- record action -->
+  <div class="lf-action" *ngIf="actionOpen">
+    <label class="form-label small mb-1">What was done? <span class="text-danger">*</span></label>
+    <textarea class="form-control form-control-sm" rows="2" [(ngModel)]="actionNote"
+      placeholder="e.g. IPC No. 3 paid on 12 Oct (ref TT-4471) / client replied by letter REF…"></textarea>
+    <div class="lf-row mt-2">
+      <button class="btn btn-sm btn-success" (click)="saveAction()" [disabled]="!actionNote.trim() || savingFollowUp"><i class="fa fa-check me-1"></i>Save action</button>
+      <button class="btn btn-sm btn-link" (click)="actionOpen = false">Cancel</button>
+    </div>
+  </div>
+
+  <div class="lf-buttons" *ngIf="canEdit && !actionOpen">
+    <button class="btn btn-sm btn-success" *ngIf="status === 'pending' || status === 'overdue'" (click)="actionOpen = true">
+      <i class="fa fa-check me-1"></i>Mark action taken
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" *ngIf="(status === 'pending' || status === 'overdue') && !editingDue" (click)="editingDue = true">
+      <i class="fa fa-calendar me-1"></i>Change due date
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" *ngIf="status === 'done'" (click)="reopen()">
+      <i class="fa fa-rotate-left me-1"></i>Reopen follow-up
+    </button>
+  </div>
+</div>
+
+<!-- ═══ DISPATCH ═══════════════════════════════════════════════════════ -->
+<div class="lf-card lf-dispatch">
+  <div class="lf-head">
+    <div class="lf-ic"><i class="fa fa-paper-plane"></i></div>
+    <div class="flex-grow-1">
+      <div class="lf-title">Dispatch</div>
+      <div class="lf-sub" *ngIf="!hasDispatch">Not recorded yet — add it once the letter has left the office.</div>
+      <div class="lf-sub" *ngIf="hasDispatch">
+        Dispatched <b>{{ letter.dispatchedAt ? (letter.dispatchedAt | date:'dd MMM yyyy') : '' }}</b>
+        <span *ngIf="letter.dispatchMethod"> · {{ letter.dispatchMethod }}</span>
+      </div>
+    </div>
+    <button class="btn btn-sm btn-outline-primary" *ngIf="canEdit && !editingDispatch" (click)="startDispatch()">
+      <i class="fa" [ngClass]="hasDispatch ? 'fa-pen' : 'fa-plus'"></i> {{ hasDispatch ? 'Edit' : 'Record dispatch' }}
+    </button>
+  </div>
+
+  <dl class="lf-dl" *ngIf="hasDispatch && !editingDispatch">
+    <ng-container *ngIf="letter.dispatchReceivedBy"><dt>Received by</dt><dd>{{ letter.dispatchReceivedBy }}</dd></ng-container>
+    <ng-container *ngIf="letter.dispatchNote"><dt>Note</dt><dd>{{ letter.dispatchNote }}</dd></ng-container>
+    <ng-container *ngIf="letter.dispatchRecordedByName"><dt>Recorded by</dt><dd>{{ letter.dispatchRecordedByName }}</dd></ng-container>
+  </dl>
+
+  <div class="lf-form" *ngIf="editingDispatch">
+    <div class="row g-2">
+      <div class="col-sm-6">
+        <label class="form-label small mb-1">Date dispatched</label>
+        <input type="date" class="form-control form-control-sm" [(ngModel)]="dispatch.dispatchedAt">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label small mb-1">How</label>
+        <select class="form-control form-control-sm" [(ngModel)]="dispatch.dispatchMethod">
+          <option value="">—</option>
+          <option *ngFor="let m of methods" [value]="m">{{ m }}</option>
+        </select>
+      </div>
+      <div class="col-12">
+        <label class="form-label small mb-1">Received by (name / office)</label>
+        <input type="text" class="form-control form-control-sm" [(ngModel)]="dispatch.dispatchReceivedBy" placeholder="e.g. Reception — Client's office">
+      </div>
+      <div class="col-12">
+        <label class="form-label small mb-1">Note</label>
+        <input type="text" class="form-control form-control-sm" [(ngModel)]="dispatch.dispatchNote" placeholder="Optional (tracking no., dispatch book page…)">
+      </div>
+    </div>
+    <div class="lf-row mt-2">
+      <button class="btn btn-sm btn-primary" (click)="saveDispatch()" [disabled]="savingDispatch"><i class="fa fa-save me-1"></i>Save</button>
+      <button class="btn btn-sm btn-link" (click)="editingDispatch = false">Cancel</button>
+    </div>
+  </div>
+
+  <!-- dispatched copy — can be added any time after sending -->
+  <div class="lf-files">
+    <app-attachments entityType="letter_dispatch" [entityId]="letter.id" [canEdit]="canEdit"
+      title="Dispatched copy" hint="Signed / stamped copy, acknowledgement of receipt, courier slip"></app-attachments>
+  </div>
+</div>

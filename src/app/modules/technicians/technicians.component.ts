@@ -4,15 +4,18 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } 
 import { TechnicianService } from '../../core/services/domain.services';
 import { AuthService } from '../../core/services/auth.service';
 import Swal from 'sweetalert2';
+import { TechnicianPaymentHistoryComponent } from '../../shared/components/technician-payment-history/technician-payment-history.component';
 
 @Component({
   selector: 'app-technicians',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TechnicianPaymentHistoryComponent],
   templateUrl: './technicians.component.html',
   styleUrls: ['./technicians.component.css'],
 })
 export class TechniciansComponent implements OnInit {
+  /** Fundi ambaye historia yake ya malipo inaonyeshwa (modal) */
+  historyTechId: string | null = null;
 
   // ── Categories ────────────────────────────────────────────
   categories: any[] = [];

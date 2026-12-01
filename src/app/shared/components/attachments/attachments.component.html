@@ -1,0 +1,134 @@
+<div class="am" (dragover)="onDragOver($event)" (dragleave)="dragOver = false" (drop)="onDrop($event)" [class.drag]="dragOver && canEdit">
+  <!-- Header -->
+  <div class="am-top">
+    <div>
+      <div class="am-title" *ngIf="title"><i class="fa fa-paperclip me-1"></i>{{ title }}</div>
+      <div class="am-sub">{{ items.length }} file(s) · {{ size(totalSize) }}<span *ngIf="hint"> · {{ hint }}</span></div>
+    </div>
+    <div class="am-top-actions">
+      <button type="button" class="btn btn-light btn-sm" *ngIf="items.length > 1" (click)="downloadAll()" title="Download all shown files">
+        <i class="fa fa-download me-1"></i>All
+      </button>
+      <button type="button" class="btn btn-primary btn-sm" *ngIf="canEdit" (click)="showUpload = !showUpload">
+        <i class="fa" [ngClass]="showUpload ? 'fa-times' : 'fa-plus'"></i> {{ showUpload ? 'Close' : 'Add files' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Upload panel -->
+  <div class="am-upload" *ngIf="canEdit && showUpload">
+    <input #picker type="file" multiple hidden (change)="onPick($event)"
+      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.webp,.heic,.zip">
+    <div class="am-drop" [class.over]="dragOver" (click)="picker.click()">
+      <i class="fa fa-cloud-upload-alt"></i>
+      <div><b>Click to choose files</b> or drop them anywhere here</div>
+      <div class="am-small">PDF, Word, Excel, images, ZIP · max 20MB each · up to 10 at a time</div>
+    </div>
+
+    <ng-container *ngIf="pending.length">
+      <div class="am-pending">
+        <div *ngFor="let f of pending; let i = index" class="am-pending-item">
+          <i class="fa {{ icon({ mimeType: f.type, fileName: f.name }) }}"></i>
+          <span class="am-ellipsis">{{ f.name }}</span>
+          <span class="am-small">{{ size(f.size) }}</span>
+          <button type="button" class="am-x" (click)="pending.splice(i, 1)" title="Remove"><i class="fa fa-times"></i></button>
+        </div>
+      </div>
+      <div class="am-upload-fields">
+        <div>
+          <label class="am-lbl">Document type</label>
+          <div class="am-cats">
+            <button type="button" *ngFor="let c of categories" [class.active]="uploadCategory === c" (click)="uploadCategory = c">{{ c }}</button>
+          </div>
+        </div>
+        <div>
+          <label class="am-lbl">Description <span class="text-muted fw-normal">(optional)</span></label>
+          <input class="form-control form-control-sm" [(ngModel)]="uploadDescription" placeholder="e.g. Signed by consultant on 12 Oct">
+        </div>
+      </div>
+      <div class="am-upload-actions">
+        <button type="button" class="btn btn-light btn-sm" (click)="cancelUpload()">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="uploading" (click)="uploadPending()">
+          <span *ngIf="uploading" class="spinner-border spinner-border-sm me-1"></span>
+          <i *ngIf="!uploading" class="fa fa-upload me-1"></i> Upload {{ pending.length }} file(s)
+        </button>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="am-toolbar" *ngIf="items.length">
+    <div class="am-search">
+      <i class="fa fa-search"></i>
+      <input type="text" [(ngModel)]="search" placeholder="Search files...">
+    </div>
+    <div class="am-filters">
+      <button type="button" [class.active]="!categoryFilter" (click)="categoryFilter = ''">All <span>{{ items.length }}</span></button>
+      <button type="button" *ngFor="let c of categoryCounts" [class.active]="categoryFilter === c.name" (click)="categoryFilter = c.name">
+        {{ c.name }} <span>{{ c.n }}</span>
+      </button>
+    </div>
+    <div class="am-viewtoggle">
+      <button type="button" [class.active]="view === 'grid'" (click)="setView('grid')" title="Grid"><i class="fa fa-th-large"></i></button>
+      <button type="button" [class.active]="view === 'list'" (click)="setView('list')" title="List"><i class="fa fa-list"></i></button>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+
+  <!-- GRID -->
+  <div class="am-grid" *ngIf="!loading && view === 'grid' && filtered.length">
+    <div class="am-card" *ngFor="let a of filtered">
+      <div class="am-thumb" (click)="openViewer(a)" [title]="'Open ' + a.fileName">
+        <img *ngIf="thumbs[a.id]" [src]="thumbs[a.id]" [alt]="a.fileName">
+        <i *ngIf="!thumbs[a.id]" class="fa {{ icon(a) }}"></i>
+        <span class="am-badge" *ngIf="a.category">{{ a.category }}</span>
+      </div>
+      <div class="am-card-body">
+        <div class="am-ellipsis am-name" [title]="a.fileName">{{ a.fileName }}</div>
+        <div class="am-small">{{ size(a.fileSize) }} · {{ a.createdAt | date: 'dd MMM yy' }}</div>
+      </div>
+      <div class="am-card-actions">
+        <button type="button" title="Open" (click)="openViewer(a)"><i class="fa fa-eye"></i></button>
+        <button type="button" title="Download" (click)="download(a)"><i class="fa fa-download"></i></button>
+        <button type="button" *ngIf="canEdit" class="danger" title="Delete" (click)="remove(a)"><i class="fa fa-trash"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIST -->
+  <div class="am-list" *ngIf="!loading && view === 'list' && filtered.length">
+    <div class="am-row" *ngFor="let a of filtered">
+      <div class="am-row-icon" (click)="openViewer(a)">
+        <img *ngIf="thumbs[a.id]" [src]="thumbs[a.id]" [alt]="a.fileName">
+        <i *ngIf="!thumbs[a.id]" class="fa {{ icon(a) }}"></i>
+      </div>
+      <div class="am-row-meta" (click)="openViewer(a)">
+        <div class="am-ellipsis am-name">{{ a.fileName }}</div>
+        <div class="am-small">
+          <span class="am-chip" *ngIf="a.category">{{ a.category }}</span>
+          {{ size(a.fileSize) }} · {{ a.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+          <span *ngIf="a.uploadedBy"> · {{ a.uploadedBy.firstName }} {{ a.uploadedBy.lastName }}</span>
+        </div>
+        <div class="am-desc" *ngIf="a.description">{{ a.description }}</div>
+      </div>
+      <div class="am-row-actions">
+        <button type="button" title="Open" (click)="openViewer(a)"><i class="fa fa-eye"></i></button>
+        <button type="button" title="Download" (click)="download(a)"><i class="fa fa-download"></i></button>
+        <button type="button" *ngIf="canEdit" class="danger" title="Delete" (click)="remove(a)"><i class="fa fa-trash"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty -->
+  <div class="am-empty" *ngIf="!loading && !filtered.length">
+    <i class="fa fa-folder-open"></i>
+    <div *ngIf="!items.length">No files attached yet<span *ngIf="canEdit"> — click <b>Add files</b> or drop files here</span>.</div>
+    <div *ngIf="items.length">No files match your search / filter.</div>
+  </div>
+</div>
+
+<app-attachment-viewer *ngIf="viewerIndex !== null"
+  [items]="viewerItems" [index]="viewerIndex" [canEdit]="canEdit" [categories]="categories"
+  (updated)="onViewerUpdated($event)" (deleted)="onViewerDeleted($event)" (closed)="closeViewer()">
+</app-attachment-viewer>

@@ -20,6 +20,7 @@ import autoTable from 'jspdf-autotable';
 import { Chart, registerables } from 'chart.js';
 import { loadCompanyLogo, drawLetterhead, drawFooterOnAllPages } from '../../../../../shared/utils/pdf-letterhead';
 import { CKEditorModule } from 'ng2-ckeditor';
+import { CopyPlanDialogComponent } from '../../../../../shared/components/copy-plan-dialog/copy-plan-dialog.component';
 import { CKEDITOR_CONFIG } from '../../../../../shared/utils/ckeditor-config';
 
 Chart.register(...registerables);
@@ -27,7 +28,7 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-budget-tab',
   standalone: true,
-  imports: [
+  imports: [CopyPlanDialogComponent, 
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -38,6 +39,8 @@ Chart.register(...registerables);
   styleUrls: ['./budget-tab.component.css'],
 })
 export class BudgetTabComponent implements OnChanges, OnDestroy {
+  /** "Copy from another project" dialog */
+  showCopy = false;
   ckeditorConfig = CKEDITOR_CONFIG;
   @Input() projectId!: string;
   @Input() overview: any = {};
@@ -118,7 +121,7 @@ export class BudgetTabComponent implements OnChanges, OnDestroy {
     this.budgetDonutChart = new Chart(el, {
       type: 'doughnut',
       data: {
-        labels: ['Paid', 'Committed', 'Balance'],
+        labels: ['Paid', 'Awaiting Payment', 'Balance'],
         datasets: [{
           data: [paid, committed, balance],
           backgroundColor: ['#16a34a', '#2563eb', '#f97316'],
@@ -469,7 +472,7 @@ export class BudgetTabComponent implements OnChanges, OnDestroy {
       },
       { label: 'TOTAL PAID', value: r.grandSummary.paid, color: COLORS.green },
       {
-        label: 'TOTAL COMMITTED',
+        label: 'AWAITING PAYMENT',
         value: r.grandSummary.committed,
         color: COLORS.purple,
       },

@@ -3,20 +3,30 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
-import { ProjectService, LetterService, StoreService } from '../../core/services/domain.services';
-import { CurrencyShortPipe } from 'src/app/theme/pipes/currency-short.pipe';
+import { ProjectService, LetterService, FinanceService } from '../../core/services/domain.services';
+import Swal from 'sweetalert2';
+import { ApiService } from '../../core/services/api.service';
+import { EventService, EVENT_TYPE_META } from '../../core/services/event.service';
+
+interface Stat {
+  label: string;
+  value: string;
+  icon: string;
+  color: string;
+  change: string;
+  changeDir: 'up' | 'down';
+}
 
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, CurrencyShortPipe],
+  imports: [CommonModule, RouterLink, FormsModule],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
 export class DashboardComponent implements OnInit {
   loading = signal(true);
-  activeProjects = 0;
   projects = signal<any[]>([]);
 
   // Search + pagination for the "Active Projects" table (separate from the
@@ -28,56 +38,34 @@ export class DashboardComponent implements OnInit {
   totalPages = signal(1);
   private searchDebounce: any = null;
 
-  stats = [
-    {
-      label: 'Total Projects',
-      value: '3',
-      icon: 'building',
-      color: 'blue',
-      change: '2 this year',
-      changeDir: 'up',
-    },
-    {
-      label: 'Active Projects',
-      value: '2',
-      icon: 'lightning-charge',
-      color: 'green',
-      change: '1 completed',
-      changeDir: 'up',
-    },
-    {
-      label: 'Total Budget',
-      value: '450M TZS',
-      icon: 'cash-stack',
-      color: 'purple',
-      change: '100% allocated',
-      changeDir: 'up',
-    },
-    {
-      label: 'Paid to Date',
-      value: '210M TZS',
-      icon: 'check-circle',
-      color: 'teal',
-      change: '46.8% of budget',
-      changeDir: 'up',
-    },
-    {
-      label: 'Pending Letters',
-      value: '4',
-      icon: 'envelope-open',
-      color: 'orange',
-      change: '2 urgent',
-      changeDir: 'down',
-    },
-    {
-      label: 'Low Stock Items',
-      value: '3',
-      icon: 'exclamation-triangle',
-      color: 'red',
-      change: 'Need reorder',
-      changeDir: 'down',
-    },
-  ];
+  // Filled from GET /dashboard/summary — cards for sections the user has no
+  // permission for are simply not shown (never placeholder numbers).
+  stats = signal<Stat[]>([]);
+  summaryError = signal(false);
+  budgetItems = signal<{ label: string; value: string; pct: number; color: string }[]>([]);
+  budgetTotals = signal<{ budget: number; paid: number } | null>(null);
+  recentLetters = signal<any[]>([]);
+  lowStockItems = signal<{ name: string; qty: number; unit: string; reorder: number; level: string }[]>([]);
+  canSeeStore = signal(false);
+  canSeeBudget = signal(false);
+  /** Matumizi ya site fund yaliyofanyika bila ruhusa */
+  siteFundAlerts = signal<{ count: number; total: number; items: any[] } | null>(null);
+  pendingSpendRequests = signal(0);
+  pendingSpendProjects = signal<{ id: string; name: string; code: string; count: number }[]>([]);
+  pendingSpendList = signal<any[]>([]);
+  decidingId = signal<string | null>(null);
+  /** Maelezo kamili ya ombi (modal ndani ya dashboard) */
+  spendDetail = signal<any | null>(null);
+  spendDetailAuthz = signal<any | null>(null);
+  spendDetailLoading = signal(false);
+
+  /** Muhtasari wote kutoka /dashboard/summary (kwa sehemu mpya za dashboard) */
+  sum = signal<any>(null);
+  myEvents = signal<any[]>([]);
+  readonly typeMeta: Record<string, { label: string; icon: string; color: string; soft: string }> = EVENT_TYPE_META;
+  readonly now = new Date();
+
+  private readonly budgetColors = ['#2563eb', '#16a34a', '#f97316', '#9333ea', '#0d9488', '#dc2626'];
 
   quickActions = [
     {
@@ -122,172 +110,189 @@ export class DashboardComponent implements OnInit {
     },
   ];
 
-  budgetItems = [
-    { label: 'Civil Works', value: '82.5M TZS', pct: 46, color: '#2563eb' },
-    {
-      label: 'Electrical Works',
-      value: '24.8M TZS',
-      pct: 41,
-      color: '#16a34a',
-    },
-    { label: 'HVAC Works', value: '21.2M TZS', pct: 47, color: '#f97316' },
-    { label: 'Finishes', value: '18.6M TZS', pct: 37, color: '#9333ea' },
-  ];
-
-  recentLetters = [
-    {
-      id: '1',
-      subject: 'Site Inspection Schedule – June 2026',
-      to: 'Hassan Juma',
-      date: '29 Jun 2026',
-      type: 'outgoing',
-      status: 'sent',
-    },
-    {
-      id: '2',
-      subject: 'Re: Electrical Works Progress Report',
-      to: 'Mega Electricals',
-      date: '28 Jun 2026',
-      type: 'incoming',
-      status: 'received',
-    },
-    {
-      id: '3',
-      subject: 'HVAC Equipment Delivery Confirmation',
-      to: 'Cool Air Solutions',
-      date: '27 Jun 2026',
-      type: 'outgoing',
-      status: 'approved',
-    },
-    {
-      id: '4',
-      subject: 'Monthly Progress Report – June 2026',
-      to: 'Zanzibar Government',
-      date: '25 Jun 2026',
-      type: 'outgoing',
-      status: 'draft',
-    },
-  ];
-
-  lowStockItems = [
-    {
-      name: 'Cement (50kg bags)',
-      qty: 8,
-      unit: 'bags',
-      reorder: 20,
-      level: 'low',
-    },
-    {
-      name: 'Steel Rebar 12mm',
-      qty: 0,
-      unit: 'tons',
-      reorder: 5,
-      level: 'empty',
-    },
-    {
-      name: 'PVC Conduit 25mm',
-      qty: 12,
-      unit: 'pcs',
-      reorder: 50,
-      level: 'low',
-    },
-  ];
-
   constructor(
     public auth: AuthService,
     private projectSvc: ProjectService,
     private letterSvc: LetterService,
-    private storeSvc: StoreService,
+    private api: ApiService,
+    private financeSvc: FinanceService,
+    private eventSvc: EventService,
   ) {}
 
   ngOnInit(): void {
-    this.loading.set(true);
-
-    // 1. Fetch active projects
-    // NOTE: `loading` used to only flip to false in the Central Store
-    // request's `complete` handler below (#3) — an unrelated request. If
-    // that call errored (e.g. 403 for a role without `supplier:view`, which
-    // is most non-admin roles), its `error` callback was never set either,
-    // so RxJS never calls `complete` — `loading` stayed stuck at `true`
-    // forever and the projects table (gated behind `@if (loading())`) never
-    // rendered even though the projects themselves had already loaded fine.
-    // Each fetch below now owns its own loading/error state instead.
-    // Stats card totals need every project, not just one page of results —
-    // a high limit stands in for "all" (was previously the unpaginated
-    // default of 20, which silently under-counted once there were more
-    // than 20 projects).
-    this.projectSvc.getAll({ limit: 1000 }).subscribe({
-      next: (res: any) => {
-        const allProjects = res.data || [];
-
-        const activeCount = allProjects.filter((p: any) => p.status === 'Active' || p.status === 'active').length;
-        this.activeProjects = activeCount;
-
-        const totalBudgetVal = allProjects.reduce((sum: number, p: any) => sum + Number(p.totalBudget || 0), 0);
-        const paidToDateVal = allProjects.reduce((sum: number, p: any) => sum + (Number(p.totalBudget || 0) * (Number(p.progress || 0) / 100)), 0);
-
-        // Update stats values dynamically!
-        this.stats[0].value = `${res.pagination?.total ?? allProjects.length}`;
-        this.stats[1].value = `${activeCount}`;
-        this.stats[2].value = `${(totalBudgetVal / 1000000).toFixed(1)}M TZS`;
-        this.stats[3].value = `${(paidToDateVal / 1000000).toFixed(1)}M TZS`;
-        this.stats[3].change = `${totalBudgetVal > 0 ? ((paidToDateVal / totalBudgetVal) * 100).toFixed(1) : 0}% of budget`;
-      },
-      error: () => {},
-    });
-
+    this.loadSummary();
     this.loadProjectsTable();
-
-    // 2. Fetch pending letters count and recent letters list
-    this.letterSvc.getStats().subscribe({
-      next: (res: any) => {
-        const stats = res.data?.stats || {};
-        const pendingCount = Number(stats.pending_approval || 0) + Number(stats.draft || 0);
-        this.stats[4].value = `${pendingCount}`;
-        this.stats[4].change = `${stats.pending_approval || 0} pending approval`;
-      },
-      error: () => {},
-    });
+    this.loadMyEvents();
 
     this.letterSvc.getAll({ page: 1, limit: 4 }).subscribe({
       next: (res: any) => {
         const lettersList = res.data?.letters || [];
-        this.recentLetters = lettersList.map((l: any) => ({
+        this.recentLetters.set(lettersList.map((l: any) => ({
           id: l.id,
           subject: l.subject,
           to: l.recipientName || l.recipient?.name || '—',
           date: new Date(l.letterDate || l.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          type: l.type,
-          status: l.status.toLowerCase(),
-        }));
+          type: l.type || 'outgoing',
+          status: (l.status || '').toLowerCase(),
+        })));
       },
-      error: () => {},
+      error: () => this.recentLetters.set([]),
     });
+  }
 
-    // 3. Fetch store low stock items (independent of the projects loading
-    // state now — a failure here, e.g. 403 for a role without
-    // `supplier:view`, no longer blocks the rest of the dashboard).
-    this.storeSvc.getCentralStore().subscribe({
-      next: (res: any) => {
-        const items = res.data?.items || [];
-        const lowStock = items.filter((i: any) => Number(i.quantity) <= Number(i.minQuantity));
-        this.stats[5].value = `${lowStock.length}`;
-        this.stats[5].change = lowStock.length > 0 ? 'Action required' : 'Stock level healthy';
-
-        this.lowStockItems = lowStock.slice(0, 3).map((i: any) => ({
-          name: i.description,
-          qty: Number(i.quantity),
-          unit: i.unit || 'pcs',
-          reorder: Number(i.minQuantity),
-          level: Number(i.quantity) === 0 ? 'empty' : 'low'
-        }));
-      },
+  loadSummary(): void {
+    this.summaryError.set(false);
+    this.api.get<any>('/dashboard/summary').subscribe({
+      next: (res: any) => this.applySummary(res.data || {}),
       error: () => {
-        // Not every role can see central store stock (needs supplier:view) —
-        // just leave the "Low Stock" card at its placeholder state.
+        this.stats.set([]);
+        this.summaryError.set(true);
       },
     });
   }
+
+  /** Events zangu (nilizopewa/kualikwa/nilizoandaa) za siku 14 zijazo */
+  loadMyEvents(): void {
+    const from = new Date(Date.now() - 2 * 3600000);
+    const to = new Date(Date.now() + 14 * 86400000);
+    this.eventSvc.list({ mine: '1', from: from.toISOString(), to: to.toISOString() }).subscribe({
+      next: (res: any) => {
+        const list = (res?.data?.events || [])
+          .filter((e: any) => !['completed', 'cancelled'].includes(e.status))
+          .sort((a: any, b: any) => +new Date(a.startAt) - +new Date(b.startAt));
+        this.myEvents.set(list.slice(0, 5));
+      },
+      error: () => this.myEvents.set([]),
+    });
+  }
+
+  get greeting(): string {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  }
+
+  /** Kiasi kifupi: 1.2M, 350K */
+  compact(n: any): string {
+    const v = +n || 0;
+    const a = Math.abs(v);
+    if (a >= 1e9) return (v / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace(/\.0$/, '') + 'M';
+    if (a >= 1e3) return (v / 1e3).toFixed(0) + 'K';
+    return v.toLocaleString();
+  }
+
+  /** Approvals kwa aina (kutoka summary) */
+  // each row opens My Approvals filtered to that kind of document
+  get approvalItems(): { label: string; count: number; icon: string; color: string; kind: string }[] {
+    const a = this.sum()?.approvals;
+    if (!a) return [];
+    const rows = [
+      { key: 'payments', kind: 'payment', label: 'Technician payments', icon: 'fa-helmet-safety', color: '#3b82f6' },
+      { key: 'invoices', kind: 'invoice', label: 'Supplier invoices', icon: 'fa-file-invoice', color: '#a855f7' },
+      { key: 'siteFundRequests', kind: 'siteFundRequest', label: 'Site fund requests', icon: 'fa-wallet', color: '#f97316' },
+      { key: 'requisitions', kind: 'requisition', label: 'Requisitions', icon: 'fa-clipboard-list', color: '#0ea5e9' },
+      { key: 'lpos', kind: 'lpo', label: 'Purchase orders (LPO)', icon: 'fa-file-signature', color: '#14b8a6' },
+      { key: 'letters', kind: 'letter', label: 'Letters', icon: 'fa-envelope', color: '#6366f1' },
+    ];
+    return rows.filter((r) => a[r.key]).map((r) => ({ label: r.label, count: a[r.key], icon: r.icon, color: r.color, kind: r.kind }));
+  }
+
+  /** Mambo yanayohitaji kushughulikiwa (kwa mtazamo mmoja) */
+  get attention(): { level: string; icon: string; text: string; route?: string }[] {
+    const d = this.sum();
+    if (!d) return [];
+    const out: { level: string; icon: string; text: string; route?: string }[] = [];
+    if (d.siteFundAlerts?.count) out.push({ level: 'danger', icon: 'fa-triangle-exclamation', text: `${d.siteFundAlerts.count} storekeeper(s) spent site fund without approval (${this.compact(d.siteFundAlerts.total)})` });
+    if (d.activities?.overdue) out.push({ level: 'danger', icon: 'fa-list-check', text: `${d.activities.overdue} activit${d.activities.overdue > 1 ? 'ies are' : 'y is'} overdue across your projects`, route: '/projects' });
+    if (d.finance?.overdueInvoices) out.push({ level: 'danger', icon: 'fa-file-invoice', text: `${d.finance.overdueInvoices} supplier invoice(s) overdue`, route: '/projects' });
+    if (d.store?.lowStock) out.push({ level: 'warning', icon: 'fa-boxes-stacked', text: `${d.store.lowStock} store item(s) at or below reorder level`, route: '/store' });
+    if (d.letters?.urgent) out.push({ level: 'warning', icon: 'fa-envelope-open-text', text: `${d.letters.urgent} urgent letter(s) pending`, route: '/letters' });
+    if (d.approvals?.total) out.push({ level: 'info', icon: 'fa-stamp', text: `${d.approvals.total} item(s) waiting for your approval` });
+    if (d.notifications?.unread) out.push({ level: 'info', icon: 'fa-bell', text: `${d.notifications.unread} unread notification(s)` });
+    return out;
+  }
+
+  get activityMax(): number {
+    const m = this.sum()?.activities?.monthly || [];
+    return Math.max(1, ...m.map((x: any) => Math.max(x.target, x.delivered)));
+  }
+
+  daysLeft(p: any): number | null {
+    if (!p?.endDate) return null;
+    return Math.ceil((new Date(p.endDate).getTime() - Date.now()) / 86400000);
+  }
+
+  ringDash(pct: number): string {
+    const c = 2 * Math.PI * 22;
+    return `${(Math.max(0, Math.min(100, +pct || 0)) / 100) * c} ${c}`;
+  }
+
+  eventDay(d: string): string {
+    const x = new Date(d);
+    const t = new Date();
+    x.setHours(0, 0, 0, 0);
+    t.setHours(0, 0, 0, 0);
+    const n = Math.round((x.getTime() - t.getTime()) / 86400000);
+    return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  private applySummary(d: any): void {
+    this.sum.set(d);
+    // Kifupi (750M, 1.2B) ili kisikatike kwenye kadi; kiasi kamili kiko kwenye tooltip ya ukurasa husika
+    const money = (n: number) => this.compact(n);
+    const stats: Stat[] = [];
+
+    if (d.projects) {
+      stats.push({ label: 'Total Projects', value: `${d.projects.total}`, icon: 'building', color: 'blue',
+        change: `${d.projects.createdThisYear} this year`, changeDir: 'up' });
+      stats.push({ label: 'Active Projects', value: `${d.projects.active}`, icon: 'lightning-charge', color: 'green',
+        change: `${d.projects.completed} completed`, changeDir: 'up' });
+      stats.push({ label: 'Total Budget', value: money(d.projects.totalBudget), icon: 'cash-stack', color: 'purple',
+        change: `${d.projects.avgProgress}% avg. progress`, changeDir: 'up' });
+    }
+    if (d.finance) {
+      const budget = d.projects?.totalBudget || 0;
+      const pct = budget > 0 ? ((d.finance.paidToDate / budget) * 100).toFixed(1) : '0';
+      stats.push({ label: 'Paid to Date', value: money(d.finance.paidToDate), icon: 'check-circle', color: 'teal',
+        change: `${pct}% of budget`, changeDir: 'up' });
+    }
+    if (d.letters) {
+      stats.push({ label: 'Pending Letters', value: `${d.letters.pending}`, icon: 'envelope-open', color: 'orange',
+        change: d.letters.urgent ? `${d.letters.urgent} urgent` : `${d.letters.pendingApproval} awaiting approval`, changeDir: 'down' });
+    }
+    if (d.store) {
+      stats.push({ label: 'Low Stock Items', value: `${d.store.lowStock}`, icon: 'exclamation-triangle', color: 'red',
+        change: d.store.lowStock > 0 ? 'Need reorder' : 'Stock level healthy', changeDir: d.store.lowStock > 0 ? 'down' : 'up' });
+    }
+    this.stats.set(stats);
+
+    this.siteFundAlerts.set(d.siteFundAlerts?.count ? d.siteFundAlerts : null);
+    this.pendingSpendRequests.set(d.approvals?.siteFundRequests || 0);
+    this.pendingSpendProjects.set(d.siteFundRequestProjects || []);
+    this.pendingSpendList.set(d.pendingSiteFundRequests || []);
+
+    this.canSeeBudget.set(!!d.budget);
+    if (d.budget) {
+      this.budgetTotals.set({ budget: d.budget.totalBudget, paid: d.budget.totalPaid });
+      this.budgetItems.set(d.budget.categories.slice(0, 4).map((c: any, i: number) => ({
+        label: c.category,
+        value: money(c.paid),
+        pct: c.pct,
+        color: this.budgetColors[i % this.budgetColors.length],
+      })));
+    }
+
+    this.canSeeStore.set(!!d.store);
+    this.lowStockItems.set((d.store?.lowStockItems || []).map((i: any) => ({
+      name: i.name,
+      qty: i.quantity,
+      unit: i.unit,
+      reorder: i.minQuantity,
+      level: i.quantity === 0 ? 'empty' : 'low',
+    })));
+
+  }
+
   loadProjectsTable(): void {
     this.loading.set(true);
     const params: any = { page: this.currentPage, limit: this.pageSize };
@@ -361,5 +366,115 @@ export class DashboardComponent implements OnInit {
       Cancelled: 'status-overdue',
     };
     return m[s] || 'status-pending';
+  }
+
+  // ── Site fund: idhinisha / kataa moja kwa moja kwenye dashboard ──
+  get canApproveSpend(): boolean {
+    return this.auth.hasPermission('finance:approve');
+  }
+
+  isOwnSpendRequest(r: any): boolean {
+    const me = this.auth.currentUser()?.id;
+    return !!me && (r.requestedById === me || r.storekeeperUserId === me);
+  }
+
+  private esc(s: string): string {
+    const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(s || '').replace(/[&<>"']/g, (c) => map[c]);
+  }
+
+  private spendItemsHtml(r: any): string {
+    const rows = (r.items || [])
+      .map((i: any) => `<tr><td style="text-align:left;padding:2px 6px">${this.esc(i.description)}</td><td style="text-align:right;padding:2px 6px">${(+i.amount).toLocaleString()}</td></tr>`)
+      .join('');
+    return `<div style="font-size:13px;text-align:left"><b>${this.esc(this.personName(r.storekeeper))}</b> · ${this.esc(r.project?.code || r.project?.name || '')}<br>${this.esc(r.purpose)}</div>
+      <table style="width:100%;font-size:12px;margin-top:8px;border-top:1px solid #eee">${rows}
+      <tr><td style="text-align:right;padding:4px 6px"><b>Total</b></td><td style="text-align:right;padding:4px 6px"><b>${(+r.totalAmount).toLocaleString()} TZS</b></td></tr></table>`;
+  }
+
+  async approveSpend(r: any): Promise<void> {
+    const res = await Swal.fire({
+      title: `Approve ${r.requestNo}?`,
+      html: this.spendItemsHtml(r),
+      input: 'text',
+      inputPlaceholder: 'Comment (optional)',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#16a34a',
+      confirmButtonText: 'Approve',
+    });
+    if (!res.isConfirmed) return;
+    this.decidingId.set(r.id);
+    this.financeSvc.approveSiteFundRequest(r.projectId, r.id, res.value || '').subscribe({
+      next: (x: any) => this.afterSpendDecision(x?.message || 'Approved'),
+      error: (err: any) => { this.decidingId.set(null); Swal.fire('Error', err?.error?.message || 'Failed.', 'error'); },
+    });
+  }
+
+  async rejectSpend(r: any): Promise<void> {
+    const res = await Swal.fire({
+      title: `Reject ${r.requestNo}?`,
+      html: this.spendItemsHtml(r),
+      input: 'textarea',
+      inputPlaceholder: 'Reason for rejection (required)',
+      inputValidator: (v) => (!v || !v.trim() ? 'Give a reason' : null),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc2626',
+      confirmButtonText: 'Reject',
+    });
+    if (!res.isConfirmed) return;
+    this.decidingId.set(r.id);
+    this.financeSvc.rejectSiteFundRequest(r.projectId, r.id, res.value).subscribe({
+      next: (x: any) => this.afterSpendDecision(x?.message || 'Rejected'),
+      error: (err: any) => { this.decidingId.set(null); Swal.fire('Error', err?.error?.message || 'Failed.', 'error'); },
+    });
+  }
+
+  openSpendDetail(r: any): void {
+    this.spendDetail.set({ ...r, _summary: true });
+    this.spendDetailAuthz.set(null);
+    this.spendDetailLoading.set(true);
+    this.financeSvc.getSiteFundRequest(r.projectId, r.id).subscribe({
+      next: (res: any) => {
+        const full = res?.data?.request;
+        if (full) this.spendDetail.set({ ...full, project: r.project });
+        this.spendDetailLoading.set(false);
+      },
+      error: () => this.spendDetailLoading.set(false),
+    });
+    this.financeSvc.getSiteFundAuthorization(r.projectId, { storekeeperUserId: r.storekeeperUserId }).subscribe({
+      next: (res: any) => this.spendDetailAuthz.set(res?.data?.authorization || null),
+    });
+  }
+
+  closeSpendDetail(): void {
+    this.spendDetail.set(null);
+  }
+
+  personName(u: any): string {
+    if (!u) return '—';
+    return typeof u === 'string' ? u : `${u.firstName || ''} ${u.lastName || ''}`.trim();
+  }
+
+  spendTypeLabel(t: string): string {
+    return ({ technician: 'Technician', supplier: 'Supplier', expense: 'Other expense' } as any)[t] || t;
+  }
+
+  spendTypeIcon(t: string): string {
+    return ({ technician: 'bi-person-gear', supplier: 'bi-truck', expense: 'bi-receipt' } as any)[t] || 'bi-dot';
+  }
+
+  spendPayee(it: any): string {
+    if (it.type === 'technician') return it.technician?.name || '—';
+    if (it.type === 'supplier') return it.supplier?.name || '—';
+    return it.category?.name || 'Other';
+  }
+
+  private afterSpendDecision(msg: string): void {
+    this.decidingId.set(null);
+    this.spendDetail.set(null);
+    this.loadSummary();
+    Swal.fire({ icon: 'success', title: msg, timer: 1600, showConfirmButton: false });
   }
 }

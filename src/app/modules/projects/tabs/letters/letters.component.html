@@ -115,7 +115,11 @@
             <tbody>
               <tr *ngFor="let l of filteredLetters" style="cursor:pointer" (click)="viewDetails(l)">
                 <td style="font-weight:700;color:#1a56db;font-size:13px">{{l.letterNo}}</td>
-                <td style="font-size:13px">{{l.subject}}</td>
+                <td style="font-size:13px">
+                  {{l.subject}}
+                  <span *ngIf="followBadge(l) as fb" class="fu-badge" [ngClass]="fb.cls"><i class="fa fa-bell"></i> {{fb.text}}</span>
+                  <span *ngIf="l.dispatchedAt" class="fu-badge fu-sent" title="Dispatched {{l.dispatchedAt | date:'dd MMM yyyy'}}"><i class="fa fa-paper-plane"></i> Dispatched</span>
+                </td>
                 <td style="font-size:13px">
                   {{l.recipientName}}
                   <div class="small text-muted">{{l.recipientEmail}}</div>
@@ -184,9 +188,14 @@
                 <option value="urgent">🔴 Urgent</option>
               </select>
             </div>
-            <div class="col-md-6 mb-3">
+            <div class="mb-3" [ngClass]="form.get('priority')?.value === 'urgent' ? 'col-md-3' : 'col-md-6'">
               <label class="form-label font-weight-bold">Letter Date <span class="text-danger">*</span></label>
               <input type="date" class="form-control" formControlName="letterDate">
+            </div>
+            <div class="col-md-3 mb-3" *ngIf="form.get('priority')?.value === 'urgent'">
+              <label class="form-label font-weight-bold">Due date <span class="text-danger">*</span></label>
+              <input type="date" class="form-control" formControlName="dueDate" [min]="form.get('letterDate')?.value || ''">
+              <div class="small text-muted mt-1">No action by then → alerts + a follow-up event on the calendar.</div>
             </div>
           </div>
           <div class="row">
@@ -334,10 +343,7 @@
               </div>
 
               <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
-                <button type="button" class="btn btn-outline-primary d-flex align-items-center" (click)="fileInput.click()">
-                  <i class="fa fa-upload me-2"></i> Upload File(s)
-                </button>
-                <input #fileInput type="file" hidden multiple accept=".pdf,image/*,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" (change)="onAttachmentSelected($event)" />
+                <app-file-drop class="flex-grow-1" multiple [keepList]="false" accept=".pdf,image/*,.doc,.docx" label="Choose letter file(s)" (picked)="onAttachmentSelected($event)"></app-file-drop>
               </div>
               <div class="text-danger small mt-2" *ngIf="writtenExternally && selectedAttachments.length === 0">
                 <i class="fa fa-exclamation-circle"></i> Attach the letter file — required when registering a letter written outside the system
@@ -573,6 +579,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Follow-up (urgent letters) + dispatch record / dispatched copy -->
+        <app-letter-followup [letter]="selectedLetter" (changed)="onLetterChanged()"></app-letter-followup>
 
         <!-- Inline preview action -->
         <div class="d-flex justify-content-end gap-2 mt-3" style="gap: 10px;">

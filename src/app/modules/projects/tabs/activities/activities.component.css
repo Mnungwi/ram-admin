@@ -4,6 +4,9 @@
 }
 .modal-panel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  /* undo the global side-panel's bottom:0 — it squeezed this dialog to half the screen */
+  right: auto; bottom: auto; height: auto; max-height: 92vh;
+  display: flex; flex-direction: column;
   background: var(--card-bg); border-radius: var(--radius-lg);
   width: 700px; max-width: 95vw; z-index: 1050;
   box-shadow: 0 20px 60px rgba(0,0,0,0.2); animation: slideUp 0.25s ease;

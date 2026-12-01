@@ -1,0 +1,122 @@
+<div class="fp-overlay" (click)="closed.emit()"></div>
+<div class="fp-panel">
+  <div class="fp-header">
+    <div>
+      <h6 class="mb-0">{{ mode === 'pay' ? 'Pay with Fingerprint' : 'Verify Fingerprint' }}</h6>
+      <div class="text-muted small">{{ payment?.amount | number }} {{ payment?.currency || 'TZS' }} → {{ recipient }}</div>
+    </div>
+    <button class="btn-close-panel" (click)="closed.emit()"><i class="fa fa-times"></i></button>
+  </div>
+
+  <div class="fp-body">
+    <!-- ── VERIFY: which finger + original record ── -->
+    @if (mode === 'verify') {
+      @if (loadingRecord()) {
+        <div class="text-center py-4"><span class="spinner-border"></span></div>
+      } @else if (!record()?.original) {
+        <div class="alert alert-warning">No fingerprint was captured when this payment was made.</div>
+      } @else {
+        <div class="fp-required">
+          <i class="bi bi-hand-index-thumb"></i>
+          Scan: <strong>{{ fingerLabel(record().requiredFinger) }}</strong>
+        </div>
+        <div class="text-muted small mb-3">
+          Captured {{ record().original.createdAt | date:'dd MMM yyyy, HH:mm' }}
+          ({{ record().original.source === 'usb_scanner' ? 'USB scanner' : 'phone camera' }})
+          by {{ record().original.capturedBy?.firstName }} {{ record().original.capturedBy?.lastName }}
+        </div>
+      }
+    }
+
+    <!-- ── PAY: finger picker ── -->
+    @if (mode === 'pay') {
+      <label class="form-label fw-semibold">Which finger?</label>
+      @for (h of hands; track h.hand) {
+        <div class="fp-hand-label">{{ h.label }}</div>
+        <div class="fp-chips">
+          @for (d of digits; track d) {
+            <button type="button" class="fp-chip" [class.active]="finger() === h.hand + '_' + d"
+              (click)="finger.set(h.hand + '_' + d)">{{ d | titlecase }}</button>
+          }
+        </div>
+      }
+    }
+
+    <!-- ── Capture (both modes, until a verification result exists) ── -->
+    @if ((mode === 'pay' || record()?.original) && !result()) {
+      <div class="fp-capture">
+        @if (previewUrl()) {
+          <img [src]="previewUrl()" class="fp-preview" alt="Captured fingerprint">
+        } @else {
+          <div class="fp-placeholder"><i class="bi bi-fingerprint"></i></div>
+        }
+        <div class="d-flex flex-column gap-2">
+          <button type="button" class="btn btn-primary" (click)="scanFinger()" [disabled]="scanning()">
+            @if (scanning()) { <span class="spinner-border spinner-border-sm me-1"></span> Place finger on scanner… }
+            @else { <i class="bi bi-usb-symbol me-1"></i> {{ scan() ? 'Rescan' : 'Scan with USB scanner' }} }
+          </button>
+          <app-file-drop accept="image/jpeg,image/png,image/bmp" [maxSizeMb]="8" compact [keepList]="false"
+            label="Upload image instead" hint="JPG, PNG or BMP" (picked)="onFileSelected($event)"></app-file-drop>
+          @if (scan(); as s) {
+            <span class="small" [class.text-success]="s.quality >= 70" [class.text-warning]="s.quality < 70">Quality: {{ s.quality }}</span>
+          }
+        </div>
+      </div>
+      @if (scannerError()) {
+        <div class="alert alert-warning small mt-2 mb-0">{{ scannerError() }}</div>
+      }
+    }
+
+    <!-- ── VERIFY result: side-by-side + decision ── -->
+    @if (result(); as r) {
+      <div class="fp-compare">
+        <div>
+          <div class="fp-hand-label">At payment</div>
+          <img [src]="imageUrl(record().original.id)" alt="Original fingerprint">
+        </div>
+        <div>
+          <div class="fp-hand-label">Now</div>
+          <img [src]="imageUrl(r.id)" alt="Verification fingerprint">
+        </div>
+      </div>
+      @if (r.matched === null) {
+        <p class="text-center fw-semibold mb-2">Do the two fingerprints match?</p>
+      } @else {
+        <div class="alert text-center fw-bold" [class.alert-success]="r.matched" [class.alert-danger]="!r.matched">
+          {{ r.matched ? 'MATCH' : 'NO MATCH' }} — score {{ r.matchScore }} (match at 40+)
+        </div>
+      }
+    }
+
+    @if (mode === 'verify' && record()?.verifications?.length && !result()) {
+      <div class="mt-3">
+        <div class="fp-hand-label">Previous verifications</div>
+        @for (v of record().verifications; track v.id) {
+          <div class="small text-muted">
+            {{ v.createdAt | date:'dd MMM yyyy, HH:mm' }} —
+            {{ v.matched === null ? 'awaiting decision' : (v.matched ? 'match' : 'no match') }}
+            @if (v.matchScore !== null) { (score {{ v.matchScore }}) }
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="fp-footer">
+    <button type="button" class="btn btn-light" (click)="closed.emit()">Close</button>
+    @if (mode === 'pay') {
+      <button type="button" class="btn btn-success" [disabled]="!finger() || !hasCapture || submitting()" (click)="confirmPayment()">
+        @if (submitting()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+        Confirm Payment
+      </button>
+    } @else if (!result()) {
+      <button type="button" class="btn btn-primary" [disabled]="!record()?.original || !hasCapture || submitting()" (click)="compare()">
+        @if (submitting()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+        Compare
+      </button>
+    } @else if (result().matched === null) {
+      <button type="button" class="btn btn-danger" [disabled]="submitting()" (click)="decide(false)">No match</button>
+      <button type="button" class="btn btn-success" [disabled]="submitting()" (click)="decide(true)">Match</button>
+    }
+  </div>
+</div>

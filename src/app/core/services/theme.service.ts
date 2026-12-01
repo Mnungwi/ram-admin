@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
+import { loadCompanyBranding } from '../../shared/utils/pdf-letterhead';
 
 // Maps a DB key (theme_xxx) to the CSS custom property it drives.
 const CSS_VAR_MAP: Record<string, string> = {
@@ -89,16 +90,23 @@ export class ThemeService {
   private base = `${environment.apiUrl}`;
 
   // Read by the sidebar/topbar/login page for the logo image + app name.
-  logoUrl = signal<string>('assets/img/logo.png');
-  appName = signal<string>('United Ram Construction');
-  loginTitle = signal<string>('RAM PROJECTS');
-  loginSubtitle = signal<string>('Elite Infrastructure Solutions');
+  // No built-in client brand: until the DB theme arrives they show this
+  // browser's last-seen brand for THIS deployment (localStorage), else nothing
+  // — never another client's logo/name.
+  private cached = ThemeService.readCache();
+  logoUrl = signal<string>(this.cached.logo || '');
+  appName = signal<string>(this.cached.appName || '');
+  loginTitle = signal<string>(this.cached.loginTitle || '');
+  loginSubtitle = signal<string>(this.cached.loginSubtitle || '');
   loaded = signal<boolean>(false);
   // Raw last-loaded theme dict — AppComponent reads this once to push the
   // menu-layout keys into the template's own AppSettings service.
   raw = signal<Record<string, string> | null>(null);
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient) {
+    // Warm the DB letterhead (company name/contacts/logo) used by every PDF/Excel report
+    loadCompanyBranding();
+  }
 
   /** Fetch theme settings and apply them as CSS custom properties on <html>. Call once at app bootstrap. */
   async loadAndApply(): Promise<void> {
@@ -127,6 +135,17 @@ export class ThemeService {
     if (data['theme_login_title']) this.loginTitle.set(data['theme_login_title']);
     if (data['theme_login_subtitle']) this.loginSubtitle.set(data['theme_login_subtitle']);
     this.raw.set(data);
+    // remembered for the next visit's first paint (and the splash in index.html)
+    try {
+      localStorage.setItem('brand_cache', JSON.stringify({
+        logo: this.logoUrl(), appName: this.appName(), loginTitle: this.loginTitle(), loginSubtitle: this.loginSubtitle(),
+        splashTitle: data['theme_splash_title'] || '', splashBg: data['theme_splash_bg'] || '',
+      }));
+    } catch { /* private mode — ignore */ }
+  }
+
+  private static readCache(): { logo?: string; appName?: string; loginTitle?: string; loginSubtitle?: string } {
+    try { return JSON.parse(localStorage.getItem('brand_cache') || '{}') || {}; } catch { return {}; }
   }
 
   getTheme() {

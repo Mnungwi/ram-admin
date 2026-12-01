@@ -36,6 +36,40 @@ export const routes: Routes = [
           ),
       },
       {
+        // "New Project" in the menu → the project list with the create form open
+        path: 'projects/new',
+        canActivate: [permissionGuard('project:create')],
+        data: { openNew: true },
+        loadComponent: () =>
+          import('./modules/projects/project-list/project-list.component').then(
+            (m) => m.ProjectListComponent,
+          ),
+      },
+      {
+        // everything waiting for MY review / approval / signature
+        path: 'approvals',
+        loadComponent: () =>
+          import('./modules/approvals/my-approvals.component').then(
+            (m) => m.MyApprovalsComponent,
+          ),
+      },
+      {
+        path: 'store',
+        canActivate: [permissionGuard('store:view')],
+        loadComponent: () =>
+          import('./modules/store/store-overview.component').then(
+            (m) => m.StoreOverviewComponent,
+          ),
+      },
+      {
+        path: 'store/:tab',
+        canActivate: [permissionGuard('store:view')],
+        loadComponent: () =>
+          import('./modules/store/store-overview.component').then(
+            (m) => m.StoreOverviewComponent,
+          ),
+      },
+      {
         path: 'projects/:id',
         loadComponent: () =>
           import(
@@ -74,14 +108,8 @@ export const routes: Routes = [
                 (m) => m.FinanceComponent,
               ),
           },
-          {
-            path: 'reports',
-            canActivate: [permissionGuard('report:view')],
-            loadComponent: () =>
-              import('./modules/projects/tabs/reports/reports.component').then(
-                (m) => m.ReportsComponent,
-              ),
-          },
+          // Reports sasa ni sub-tab ndani ya Documents
+          { path: 'reports', redirectTo: 'documents?category=Report', pathMatch: 'full' },
           {
             path: 'documents',
             canActivate: [permissionGuard('document:view')],
@@ -105,14 +133,8 @@ export const routes: Routes = [
                 './modules/projects/tabs/gallery/gallery.component'
               ).then((m) => m.GalleryComponent),
           },
-          {
-            path: 'team',
-            canActivate: [permissionGuard('team:view')],
-            loadComponent: () =>
-              import('./modules/projects/tabs/team/team.component').then(
-                (m) => m.TeamComponent,
-              ),
-          },
+          // Team sasa ni sehemu ndani ya Settings
+          { path: 'team', redirectTo: 'settings?section=team', pathMatch: 'full' },
           {
             path: 'project-technicians',
             canActivate: [permissionGuard('technician:view')],
@@ -121,14 +143,8 @@ export const routes: Routes = [
                 './modules/projects/tabs/project-technicians/project-technicians.component'
               ).then((m) => m.ProjectTechniciansComponent),
           },
-          {
-            path: 'project-storekeepers',
-            canActivate: [permissionGuard('project:view')],
-            loadComponent: () =>
-              import(
-                './modules/projects/tabs/project-storekeepers/project-storekeepers.component'
-              ).then((m) => m.ProjectStorekeepersComponent),
-          },
+          // Storekeepers sasa ni sehemu ndani ya Settings
+          { path: 'project-storekeepers', redirectTo: 'settings?section=storekeepers', pathMatch: 'full' },
           {
             path: 'subcontractors',
             canActivate: [permissionGuard('subcontractor:view')],
@@ -189,6 +205,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'users/:id/access',
+        canActivate: [permissionGuard('user:view')],
+        loadComponent: () => import('./modules/users/user-access.component').then((m) => m.UserAccessComponent),
+      },
+      {
         path: 'users',
         canActivate: [permissionGuard('user:view')],
         loadComponent: () =>
@@ -225,6 +246,30 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./modules/activity-types/activity-types.component').then(
             (m) => m.ActivityTypesComponent,
+          ),
+      },
+      {
+        path: 'workflow-settings',
+        canActivate: [permissionGuard('role:view')],
+        loadComponent: () =>
+          import('./modules/workflow-settings/workflow-settings.component').then(
+            (m) => m.WorkflowSettingsComponent,
+          ),
+      },
+      {
+        path: 'sms-settings',
+        canActivate: [permissionGuard('settings:view')],
+        loadComponent: () =>
+          import('./modules/sms-settings/sms-settings.component').then(
+            (m) => m.SmsSettingsComponent,
+          ),
+      },
+      {
+        path: 'stakeholders',
+        canActivate: [permissionGuard('stakeholder:view')],
+        loadComponent: () =>
+          import('./modules/stakeholders/stakeholders.component').then(
+            (m) => m.StakeholdersComponent,
           ),
       },
       {
@@ -265,6 +310,19 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./modules/technicians/technicians.component').then(
             (m) => m.TechniciansComponent,
+          ),
+      },
+      {
+        path: 'events',
+        loadComponent: () =>
+          import('./modules/events/events.component').then((m) => m.EventsComponent),
+      },
+      {
+        path: 'job-rates',
+        canActivate: [permissionGuard('finance:view')],
+        loadComponent: () =>
+          import('./modules/job-rates/job-rates.component').then(
+            (m) => m.JobRatesComponent,
           ),
       },
       {

@@ -1,0 +1,363 @@
+<div class="ed-backdrop" (click)="closed.emit()"></div>
+<aside class="ed-drawer">
+  @if (loading || !event) {
+    <div class="ed-loading"><div class="spinner-border text-primary"></div></div>
+  } @else {
+    <!-- HEADER -->
+    <header class="ed-head" [style.--c]="meta.color">
+      <div class="ed-head-top">
+        <span class="ed-type"><i class="fa {{ meta.icon }} me-1"></i>{{ meta.label }}</span>
+        <div class="d-flex gap-1">
+          @if (access.canManage) {
+            <button class="ed-icon-btn" title="Edit event" (click)="edit.emit(event)"><i class="fa fa-pen"></i></button>
+            <button class="ed-icon-btn" title="Delete event" (click)="deleteEvent()"><i class="fa fa-trash"></i></button>
+          }
+          <button class="ed-icon-btn" title="Close" (click)="closed.emit()"><i class="fa fa-xmark"></i></button>
+        </div>
+      </div>
+      <h4 class="ed-title">{{ event.title }}</h4>
+      <div class="ed-badges">
+        <div class="ed-status-wrap">
+          <button class="ed-status" [style.--s]="statusMeta[$any(event.status)].color" [disabled]="!access.canAct" (click)="showStatusMenu = !showStatusMenu">
+            <i class="fa {{ statusMeta[$any(event.status)].icon }} me-1"></i>{{ statusMeta[$any(event.status)].label }}
+            @if (access.canAct) { <i class="fa fa-chevron-down ms-1" style="font-size:9px"></i> }
+          </button>
+          @if (showStatusMenu) {
+            <div class="ed-menu-backdrop" (click)="showStatusMenu = false"></div>
+            <div class="ed-menu">
+              @for (s of statuses; track s) {
+                @if (s !== 'cancelled' || access.canManage) {
+                  <button [class.active]="s === event.status" (click)="setStatus(s)">
+                    <i class="fa {{ statusMeta[s].icon }}" [style.color]="statusMeta[s].color"></i>{{ statusMeta[s].label }}
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
+        <span class="ed-pill" [style.--p]="priorityMeta[$any(event.priority)].color"><i class="fa fa-flag me-1"></i>{{ priorityMeta[$any(event.priority)].label }}</span>
+        @if (event.visibility === 'participants') { <span class="ed-pill" style="--p:#64748b"><i class="fa fa-lock me-1"></i>Private</span> }
+        @if (isOverdue) { <span class="ed-pill ed-overdue"><i class="fa fa-triangle-exclamation me-1"></i>Overdue</span> }
+      </div>
+    </header>
+
+    <div class="ed-body">
+      <!-- INFO -->
+      <div class="ed-info">
+        <div class="ed-info-item">
+          <i class="fa fa-calendar-day"></i>
+          <div>
+            <small>When</small>
+            @if (event.allDay) {
+              <b>{{ event.startAt | date:'EEE, d MMM y' }}@if (event.endAt && (event.endAt | date:'yMMdd') !== (event.startAt | date:'yMMdd')) { – {{ event.endAt | date:'EEE, d MMM y' }} }</b>
+              <span>All day</span>
+            } @else {
+              <b>{{ event.startAt | date:'EEE, d MMM y' }}</b>
+              <span>{{ event.startAt | date:'HH:mm' }}@if (event.endAt) { – {{ event.endAt | date:((event.endAt | date:'yMMdd') !== (event.startAt | date:'yMMdd') ? 'd MMM, HH:mm' : 'HH:mm') }} }</span>
+            }
+          </div>
+        </div>
+        @if (event.dueAt) {
+          <div class="ed-info-item" [class.danger]="isOverdue">
+            <i class="fa fa-hourglass-end"></i>
+            <div>
+              <small>Due</small>
+              <b>{{ event.dueAt | date:'d MMM y, HH:mm' }}</b>
+              @if (!['completed','cancelled'].includes(event.status)) { <span>{{ dueLabel() }}</span> }
+            </div>
+          </div>
+        }
+        @if (event.location) {
+          <div class="ed-info-item"><i class="fa fa-location-dot"></i><div><small>Location</small><b>{{ event.location }}</b></div></div>
+        }
+        <div class="ed-info-item">
+          <i class="fa fa-building"></i>
+          <div><small>Project</small><b>{{ event.project ? (event.project.projectCode || event.project.name) : 'General' }}</b>@if (event.project?.projectCode) { <span>{{ event.project.name }}</span> }</div>
+        </div>
+        <div class="ed-info-item">
+          <i class="fa fa-user-tie"></i>
+          <div><small>Organiser</small><b>{{ name(event.createdBy) }}</b><span>{{ event.createdAt | date:'d MMM y' }}</span></div>
+        </div>
+      </div>
+
+      <!-- WATU: assignees / participants / shared with -->
+      <section class="ed-section">
+        <div class="ed-section-title">
+          <i class="fa fa-user-check"></i>Assigned to <span class="ed-count">{{ membersOf('assignee').length }}</span>
+          <span class="ed-vis ms-auto" [title]="'Who can see this event'"><i class="fa {{ visibilityLabel.icon }} me-1"></i>{{ visibilityLabel.text }}</span>
+        </div>
+        @if (access.isAssignee) {
+          <div class="ed-my-response">
+            <span>Your response:</span>
+            <button [class.on]="access.myStatus === 'acknowledged'" (click)="respond('acknowledged')"><i class="fa fa-thumbs-up me-1"></i>Acknowledge</button>
+            <button class="done" [class.on]="access.myStatus === 'done'" (click)="respond('done')"><i class="fa fa-check-double me-1"></i>My part is done</button>
+          </div>
+        } @else if (access.myRole && access.myRole !== 'organiser') {
+          <div class="ed-my-role"><i class="fa fa-circle-info me-1"></i>You are a <b>{{ roleLabel(access.myRole).toLowerCase() }}</b> on this event — you can follow and comment.</div>
+        }
+        <div class="ed-people">
+          @for (a of membersOf('assignee'); track a.id) {
+            <div class="ed-person">
+              <span class="ed-av" [style.background]="avatarColor(a.userId)">{{ initials(a.user) }}</span>
+              <div class="flex-grow-1">
+                <b>{{ name(a.user) }}</b>
+                <small>{{ a.user?.email }}</small>
+              </div>
+              <span class="ed-astatus {{ a.status }}">{{ assigneeStatusLabel(a.status) }}</span>
+            </div>
+          }
+          @if (!membersOf('assignee').length) { <div class="text-muted small">Nobody assigned.</div> }
+        </div>
+
+        @if (membersOf('participant').length) {
+          <div class="ed-subtitle"><i class="fa fa-user-group me-1"></i>Participants <span>can see &amp; comment</span></div>
+          <div class="ed-face-row">
+            @for (a of membersOf('participant'); track a.id) {
+              <span class="ed-face" [title]="a.user?.email"><span class="ed-av xs" [style.background]="avatarColor(a.userId)">{{ initials(a.user) }}</span>{{ name(a.user) }}</span>
+            }
+          </div>
+        }
+        @if (membersOf('viewer').length) {
+          <div class="ed-subtitle"><i class="fa fa-eye me-1"></i>Shared with <span>selected team members</span></div>
+          <div class="ed-face-row">
+            @for (a of membersOf('viewer'); track a.id) {
+              <span class="ed-face" [title]="a.user?.email"><span class="ed-av xs" [style.background]="avatarColor(a.userId)">{{ initials(a.user) }}</span>{{ name(a.user) }}</span>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- INSTRUCTIONS -->
+      @if (event.description) {
+        <section class="ed-section">
+          <div class="ed-section-title"><i class="fa fa-scroll"></i>Instructions</div>
+          <div class="ed-instructions">{{ event.description }}</div>
+        </section>
+      }
+
+      <!-- EVENT FILES -->
+      <section class="ed-section">
+        <app-attachments entityType="event" [entityId]="event.id" [canEdit]="access.canManage" title="Event files" hint="Agenda, drawings, minutes…"></app-attachments>
+      </section>
+
+      <!-- ACTIVITY LOG -->
+      <section class="ed-section">
+        <div class="ed-section-title"><i class="fa fa-wave-square"></i>Activity log</div>
+
+        <!-- Composer -->
+        <div class="ed-composer" [class.k-action]="kind === 'action'" [class.k-instruction]="kind === 'instruction'">
+          <div class="ed-composer-tabs">
+            <button [class.active]="kind === 'comment'" (click)="kind = 'comment'"><i class="fa fa-comment me-1"></i>Comment</button>
+            @if (access.canAct) { <button [class.active]="kind === 'action'" (click)="kind = 'action'"><i class="fa fa-circle-check me-1"></i>Action taken</button> }
+            @if (access.canManage) { <button [class.active]="kind === 'instruction'" (click)="kind = 'instruction'"><i class="fa fa-scroll me-1"></i>Instruction</button> }
+          </div>
+          <div class="ed-composer-row">
+            <span class="ed-av sm" [style.background]="avatarColor(me)">{{ initials(auth.currentUser()) }}</span>
+            <textarea [(ngModel)]="body" [placeholder]="placeholder" rows="3"></textarea>
+          </div>
+          @if (newFiles.length || linked.length) {
+            <div class="ed-chips">
+              @for (f of newFiles; track f; let i = $index) {
+                <span class="ed-file-chip new"><i class="fa fa-upload"></i>{{ f.name }} <small>{{ fileSize(f.size) }}</small><button (click)="removeNewFile(i)"><i class="fa fa-xmark"></i></button></span>
+              }
+              @for (a of linked; track a.id) {
+                <span class="ed-file-chip ref"><i class="fa fa-link"></i>{{ a.fileName }} <small>{{ a.sourceLabel }}</small><button (click)="removeLinked(a.id)"><i class="fa fa-xmark"></i></button></span>
+              }
+            </div>
+          }
+          <div class="ed-composer-foot">
+            <div class="d-flex gap-1">
+              <label class="ed-tool" title="Upload new files"><i class="fa fa-paperclip me-1"></i>Upload<input type="file" multiple hidden (change)="onFiles($event, 'composer')"></label>
+              <button class="ed-tool" title="Link a file that already exists in the system" (click)="openPicker('composer')"><i class="fa fa-link me-1"></i>Link existing</button>
+            </div>
+            <button class="ed-send" [disabled]="posting || (!body.trim() && !newFiles.length && !linked.length)" (click)="post()">
+              @if (posting) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="fa fa-paper-plane me-1"></i> }
+              {{ kind === 'action' ? 'Record action' : kind === 'instruction' ? 'Give instruction' : 'Post' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="ed-filters">
+          <button [class.active]="filter === 'all'" (click)="filter = 'all'">All <span>{{ timeline.length }}</span></button>
+          <button [class.active]="filter === 'instruction'" (click)="filter = 'instruction'">Instructions <span>{{ countOf('instruction') }}</span></button>
+          <button [class.active]="filter === 'comment'" (click)="filter = 'comment'">Comments <span>{{ countOf('comment') }}</span></button>
+          <button [class.active]="filter === 'action'" (click)="filter = 'action'">Actions <span>{{ countOf('action') }}</span></button>
+          <button [class.active]="filter === 'system'" (click)="filter = 'system'">History <span>{{ countOf('system') }}</span></button>
+        </div>
+
+        <!-- Timeline -->
+        <div class="ed-timeline">
+          @for (l of filtered.slice().reverse(); track l.id) {
+            @if (l.kind === 'system' || l.kind === 'status') {
+              <div class="ed-sys">
+                <span class="ed-sys-dot" [style.background]="kindMeta[$any(l.kind)].color"><i class="fa {{ kindMeta[$any(l.kind)].icon }}"></i></span>
+                <div>
+                  <b>{{ name(l.user) }}</b>
+                  @if (l.kind === 'status') {
+                    changed status <span class="ed-mini" [style.color]="statusMeta[$any(l.meta?.from)]?.color">{{ statusMeta[$any(l.meta?.from)]?.label }}</span>
+                    → <span class="ed-mini" [style.color]="statusMeta[$any(l.meta?.to)]?.color">{{ statusMeta[$any(l.meta?.to)]?.label }}</span>
+                  } @else { {{ l.body }} }
+                  <small>· {{ timeAgo(l.createdAt) }}</small>
+                  @if (l.kind === 'status' && l.body) { <div class="ed-sys-note">{{ l.body }}</div> }
+                </div>
+              </div>
+            } @else {
+              <article class="ed-entry" [style.--k]="kindMeta[$any(l.kind)].color">
+                <span class="ed-av" [style.background]="avatarColor(l.userId)">{{ initials(l.user) }}</span>
+                <div class="ed-entry-main">
+                  <div class="ed-entry-head">
+                    <b>{{ name(l.user) }}</b>
+                    <span class="ed-kind"><i class="fa {{ kindMeta[$any(l.kind)].icon }} me-1"></i>{{ kindMeta[$any(l.kind)].label }}</span>
+                    <small [title]="l.createdAt | date:'d MMM y, HH:mm'">{{ timeAgo(l.createdAt) }}@if (l.editedAt) { · edited }</small>
+                  </div>
+                  @if (editingId === l.id) {
+                    <textarea class="form-control form-control-sm mb-2" rows="3" [(ngModel)]="editBody"></textarea>
+                    <div class="d-flex gap-1 mb-1">
+                      <button class="btn btn-sm btn-primary" (click)="saveEdit(l)">Save</button>
+                      <button class="btn btn-sm btn-light" (click)="editingId = null">Cancel</button>
+                    </div>
+                  } @else if (l.body) {
+                    <div class="ed-entry-body">{{ l.body }}</div>
+                  }
+                  @if (allFiles(l).length) {
+                    <div class="ed-files">
+                      @for (a of allFiles(l); track a.id; let i = $index) {
+                        <button class="ed-file" (click)="openFile(allFiles(l), i)" [title]="a.source === 'reference' ? 'Linked from an existing record' : 'Uploaded here'">
+                          <i class="fa {{ fileIcon(a) }}"></i>
+                          <span class="ed-file-name">{{ a.fileName }}</span>
+                          @if (a.source === 'reference') { <span class="ed-file-tag"><i class="fa fa-link"></i> linked</span> }
+                          @else { <span class="ed-file-tag new">{{ fileSize(a.fileSize) }}</span> }
+                        </button>
+                      }
+                    </div>
+                  }
+                  <div class="ed-entry-actions">
+                    <button (click)="startReply(l)"><i class="fa fa-reply me-1"></i>Reply@if (l.replies?.length) { ({{ l.replies.length }}) }</button>
+                    @if (canEditLog(l)) { <button (click)="startEdit(l)"><i class="fa fa-pen me-1"></i>Edit</button> }
+                    @if (canDeleteLog(l)) { <button class="danger" (click)="deleteLog(l)"><i class="fa fa-trash me-1"></i>Delete</button> }
+                  </div>
+
+                  <!-- Replies -->
+                  @if (l.replies?.length || replyTo === l.id) {
+                    <div class="ed-replies">
+                      @for (r of l.replies; track r.id) {
+                        <div class="ed-reply">
+                          <span class="ed-av xs" [style.background]="avatarColor(r.userId)">{{ initials(r.user) }}</span>
+                          <div class="flex-grow-1">
+                            <div class="ed-entry-head"><b>{{ name(r.user) }}</b><small>{{ timeAgo(r.createdAt) }}@if (r.editedAt) { · edited }</small></div>
+                            @if (editingId === r.id) {
+                              <textarea class="form-control form-control-sm mb-2" rows="2" [(ngModel)]="editBody"></textarea>
+                              <div class="d-flex gap-1 mb-1">
+                                <button class="btn btn-sm btn-primary" (click)="saveEdit(r)">Save</button>
+                                <button class="btn btn-sm btn-light" (click)="editingId = null">Cancel</button>
+                              </div>
+                            } @else if (r.body) {
+                              <div class="ed-entry-body">{{ r.body }}</div>
+                            }
+                            @if (allFiles(r).length) {
+                              <div class="ed-files">
+                                @for (a of allFiles(r); track a.id; let i = $index) {
+                                  <button class="ed-file" (click)="openFile(allFiles(r), i)">
+                                    <i class="fa {{ fileIcon(a) }}"></i><span class="ed-file-name">{{ a.fileName }}</span>
+                                    @if (a.source === 'reference') { <span class="ed-file-tag"><i class="fa fa-link"></i> linked</span> }
+                                  </button>
+                                }
+                              </div>
+                            }
+                            <div class="ed-entry-actions">
+                              @if (canEditLog(r)) { <button (click)="startEdit(r)">Edit</button> }
+                              @if (canDeleteLog(r)) { <button class="danger" (click)="deleteLog(r)">Delete</button> }
+                            </div>
+                          </div>
+                        </div>
+                      }
+                      @if (replyTo === l.id) {
+                        <div class="ed-reply-box">
+                          <textarea [(ngModel)]="replyBody" rows="2" placeholder="Write a reply…"></textarea>
+                          @if (replyFiles.length || replyLinked.length) {
+                            <div class="ed-chips">
+                              @for (f of replyFiles; track f; let i = $index) {
+                                <span class="ed-file-chip new"><i class="fa fa-upload"></i>{{ f.name }}<button (click)="removeNewFile(i, 'reply')"><i class="fa fa-xmark"></i></button></span>
+                              }
+                              @for (a of replyLinked; track a.id) {
+                                <span class="ed-file-chip ref"><i class="fa fa-link"></i>{{ a.fileName }}<button (click)="removeLinked(a.id, 'reply')"><i class="fa fa-xmark"></i></button></span>
+                              }
+                            </div>
+                          }
+                          <div class="ed-composer-foot">
+                            <div class="d-flex gap-1">
+                              <label class="ed-tool"><i class="fa fa-paperclip"></i><input type="file" multiple hidden (change)="onFiles($event, 'reply')"></label>
+                              <button class="ed-tool" (click)="openPicker('reply')"><i class="fa fa-link"></i></button>
+                            </div>
+                            <div class="d-flex gap-1">
+                              <button class="btn btn-sm btn-light" (click)="replyTo = null">Cancel</button>
+                              <button class="ed-send" [disabled]="posting || (!replyBody.trim() && !replyFiles.length && !replyLinked.length)" (click)="postReply(l)">
+                                @if (posting) { <span class="spinner-border spinner-border-sm me-1"></span> } Reply
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              </article>
+            }
+          }
+          @if (!filtered.length) {
+            <div class="ed-empty"><i class="fa fa-comments"></i><div>Nothing here yet — start the conversation above.</div></div>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</aside>
+
+<!-- PICKER: viambatisho vilivyopo -->
+@if (showPicker) {
+  <div class="ed-picker-backdrop" (click)="showPicker = false"></div>
+  <div class="ed-picker-wrap">
+    <div class="ed-picker">
+      <div class="ed-picker-head">
+        <div>
+          <h6 class="mb-0 fw-bold"><i class="fa fa-link me-2 text-primary"></i>Link existing files</h6>
+          <small class="text-muted">Files already in {{ event?.project ? (event.project.projectCode || event.project.name) : 'the system' }} that you can open</small>
+        </div>
+        <button class="ed-icon-btn dark" (click)="showPicker = false"><i class="fa fa-xmark"></i></button>
+      </div>
+      <div class="px-3 pt-3">
+        <input class="form-control" [(ngModel)]="pickerSearch" (keyup.enter)="searchPicker()" placeholder="Search by file name, category, description… (Enter)">
+      </div>
+      <div class="ed-picker-list">
+        @if (pickerLoading) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        } @else {
+          @for (a of pickerItems; track a.id) {
+            <button class="ed-pick" [class.on]="pickerSelected.has(a.id)" (click)="togglePick(a)">
+              <span class="ed-pick-check"><i class="fa fa-check"></i></span>
+              <i class="fa {{ fileIcon(a) }} ed-pick-icon"></i>
+              <span class="flex-grow-1 text-start">
+                <b>{{ a.fileName }}</b>
+                <small>{{ a.sourceLabel }}@if (a.category) { · {{ a.category }} } · {{ a.createdAt | date:'d MMM y' }}@if (a.uploadedBy) { · {{ a.uploadedBy.firstName }} }</small>
+              </span>
+              <small class="text-muted">{{ fileSize(a.fileSize) }}</small>
+            </button>
+          }
+          @if (!pickerItems.length) { <div class="text-center text-muted py-4 small">No files found.</div> }
+        }
+      </div>
+      <div class="ed-picker-foot">
+        <small class="text-muted">{{ pickerSelected.size }} selected</small>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-light" (click)="showPicker = false">Cancel</button>
+          <button class="btn btn-sm btn-primary" (click)="confirmPicker()"><i class="fa fa-link me-1"></i>Link selected</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@if (viewerItems.length) {
+  <app-attachment-viewer [items]="viewerItems" [index]="viewerIndex" [canEdit]="false" (closed)="viewerItems = []"></app-attachment-viewer>
+}

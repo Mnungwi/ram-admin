@@ -1,0 +1,122 @@
+<!-- Jedwali (likitumika peke yake; ndani ya Ledger linafichwa) -->
+<div class="card" *ngIf="!embedded">
+  <div class="card-body">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h6 class="fw-semibold mb-0">Other Payments</h6>
+      <button *ngIf="auth.hasPermission('payment:create')" class="btn btn-primary btn-sm" (click)="openAddModal()">
+        <i class="fa fa-plus me-1"></i> New Other Payment
+      </button>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-header">
+          <tr><th>Voucher</th><th>Date</th><th>Category</th><th>Payee</th><th>Description</th><th class="text-right">Amount</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of rows">
+            <td class="fw-semibold">{{p.voucherNo}}</td>
+            <td>{{p.date | date:'dd MMM yyyy'}}</td>
+            <td>{{p.category}}</td>
+            <td>{{p.payee}}</td>
+            <td>{{p.description}}</td>
+            <td class="text-right fw-semibold">{{(+p.amount) | number:'1.0-2'}}</td>
+            <td>
+              <div class="action-btns">
+                <button *ngIf="auth.hasPermission('payment:create')" class="btn-icon" (click)="openEditModal(p)"><i class="fa fa-edit"></i></button>
+                <button *ngIf="auth.hasPermission('finance:delete')" class="btn-icon danger" (click)="deletePayment(p)"><i class="fa fa-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="!rows.length && !loading"><td colspan="7" class="text-center text-muted py-4">No other payments yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- FOMU -->
+<div class="modal-overlay" *ngIf="showModal" (click)="closeModal()"></div>
+<div class="modal-panel op-panel" *ngIf="showModal">
+  <div class="modal-panel-header">
+    <h6 class="mb-0">
+      <i class="fa fa-money-check-dollar me-2" style="color:#0d9488"></i>
+      {{editMode ? 'Edit ' + selected?.voucherNo : 'New Other Payment'}}
+    </h6>
+    <button class="btn-close-panel" (click)="closeModal()"><i class="fa fa-times"></i></button>
+  </div>
+  <div class="modal-panel-body" *ngIf="form">
+    <div class="op-hint"><i class="fa fa-circle-info me-1"></i>
+      For project money paid out that is not a technician payment, supplier invoice or site expense —
+      e.g. permits, utility bills, consultant fees, rent, insurance, bank charges. It is recorded as <b>paid</b> from the project account.
+    </div>
+    <form [formGroup]="form" (ngSubmit)="onSubmit()">
+      <label class="form-label">Category <span class="text-danger">*</span></label>
+      <div class="op-cats">
+        <button type="button" *ngFor="let c of categories" class="op-cat" [class.active]="f['category'].value === c" (click)="pickCategory(c)">
+          <i class="fa {{iconFor(c)}}"></i><span>{{c}}</span>
+        </button>
+      </div>
+      <div class="text-danger small mt-1" *ngIf="f['category'].invalid && f['category'].touched">Choose a category.</div>
+      <input *ngIf="isOtherCategory" class="form-control form-control-sm mt-2" [(ngModel)]="customCategory" [ngModelOptions]="{standalone: true}"
+        maxlength="100" placeholder="Name the category (optional), e.g. Survey fees">
+
+      <div class="row g-3 mt-1">
+        <div class="col-md-7">
+          <label class="form-label">Paid to (payee) <span class="text-danger">*</span></label>
+          <input class="form-control" formControlName="payee" maxlength="200" placeholder="e.g. ZECO, Zanzibar Municipal Council, Eng. A. Hassan"
+            [class.is-invalid]="f['payee'].invalid && f['payee'].touched">
+          <div class="invalid-feedback">Who was paid?</div>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">Payee phone / account</label>
+          <input class="form-control" formControlName="payeeContact" maxlength="100" placeholder="Optional">
+        </div>
+        <div class="col-12">
+          <label class="form-label">What was it for? <span class="text-danger">*</span></label>
+          <input class="form-control" formControlName="description" maxlength="500" placeholder="e.g. Building permit renewal — Block B"
+            [class.is-invalid]="f['description'].invalid && f['description'].touched">
+          <div class="invalid-feedback">Describe the payment.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Amount (TZS) <span class="text-danger">*</span></label>
+          <input class="form-control fw-semibold" type="text" [value]="f['amount'].value ? (f['amount'].value | number) : ''"
+            (input)="formatAmountInput($event)" placeholder="0" [class.is-invalid]="f['amount'].invalid && f['amount'].touched">
+          <div class="invalid-feedback">A valid amount is required.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Date paid <span class="text-danger">*</span></label>
+          <input class="form-control" type="date" formControlName="date" [class.is-invalid]="f['date'].invalid && f['date'].touched">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Payment method</label>
+          <select class="form-control" formControlName="method">
+            <option value="">—</option>
+            <option *ngFor="let m of methods" [value]="m">{{m}}</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Reference</label>
+          <input class="form-control" formControlName="reference" maxlength="100" placeholder="Receipt / control no. / bank ref">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Budget line (activity)</label>
+          <app-searchable-select formControlName="activityId" [options]="activityOptions" placeholder="Optional — charge it to a budget line"
+            searchPlaceholder="Search activities..." [clearable]="true"></app-searchable-select>
+          <div class="small text-muted mt-1">If chosen, it counts against that line's budget. Otherwise it shows as unbudgeted spending.</div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" rows="2" formControlName="notes" placeholder="Anything else (approval reference, period covered…)"></textarea>
+        </div>
+      </div>
+      <div class="small text-muted mt-3"><i class="fa fa-paperclip me-1"></i>After saving, attach the receipt or invoice with the 📎 button in the ledger.</div>
+      <div class="modal-panel-footer mt-3">
+        <button type="button" class="btn btn-light" (click)="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="saving">
+          <span *ngIf="saving" class="spinner-border spinner-border-sm me-1"></span>
+          {{editMode ? 'Update payment' : 'Record payment'}}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -15,8 +15,13 @@ export class NotFoundComponent {
       this.router = router;
   }
 
-  searchResult(): void {
-      this.router.navigate(['/search']);
+  goHome(): void {
+      this.router.navigate(['/dashboard']);
+  }
+
+  goBack(): void {
+      if (window.history.length > 1) window.history.back();
+      else this.goHome();
   }
 
   ngAfterViewInit(){

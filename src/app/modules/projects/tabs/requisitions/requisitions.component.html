@@ -72,6 +72,11 @@
         <option value="rejected">Rejected</option>
         <option value="cancelled">Cancelled</option>
       </select>
+      <button type="button" class="btn btn-sm my-turn-btn" [class.on]="myTurnOnly" (click)="toggleMyTurn()"
+              title="Requisitions waiting for your step">
+        <i class="fa fa-hourglass-half mr-1"></i> Waiting for me
+        <span class="my-turn-count" *ngIf="myTurnCount">{{ myTurnCount }}</span>
+      </button>
     </div>
 
     <!-- Loading -->
@@ -114,17 +119,18 @@
                   <i class="fa {{getStatusIcon(rn.status)}} me-1" style="font-size:10px"></i>
                   {{rn.status | titlecase}}
                 </span>
+                <div><app-approval-progress [progress]="rn.approvalProgress"></app-approval-progress></div>
               </td>
               <td class="text-center" (click)="$event.stopPropagation()">
                 <div class="d-flex justify-content-center gap-1">
                   <button class="btn btn-icon btn-outline-primary" title="View" (click)="loadDetail(rn.id)">
                     <i class="fa fa-eye"></i>
                   </button>
-                  <button class="btn btn-icon btn-outline-secondary" title="Edit" *ngIf="canEdit(rn) && auth.hasPermission('requisition:update')"
+                  <button class="btn btn-icon btn-outline-secondary" title="Edit" *ngIf="canEdit(rn)"
                     (click)="openEditForm(rn)">
                     <i class="fa fa-edit"></i>
                   </button>
-                  <button class="btn btn-icon btn-outline-danger" title="Delete" *ngIf="canDelete(rn) && auth.hasPermission('requisition:delete')"
+                  <button class="btn btn-icon btn-outline-danger" title="Delete" *ngIf="canDelete(rn)"
                     (click)="deleteRN(rn)">
                     <i class="fa fa-trash"></i>
                   </button>
@@ -182,33 +188,34 @@
           <i class="fa {{getStatusIcon(selectedRN.status)}} me-1" style="font-size:10px"></i>
           {{selectedRN.status | titlecase}}
         </span>
+        <app-approval-progress [progress]="selectedRN.approvalProgress"></app-approval-progress>
       </div>
 
       <!-- Workflow Buttons -->
       <div class="d-flex gap-2 flex-wrap">
-        <button class="btn btn-primary btn-sm" *ngIf="canSubmit(selectedRN) && auth.hasPermission('requisition:submit')" (click)="submitRN(selectedRN)"
+        <button class="btn btn-primary btn-sm" *ngIf="canSubmit(selectedRN)" (click)="submitRN(selectedRN)"
           [disabled]="actionLoading">
           <i class="fa fa-paper-plane me-1"></i> Submit
         </button>
-        <button class="btn btn-info btn-sm text-white" *ngIf="canReview(selectedRN) && auth.hasPermission('requisition:review')" (click)="reviewRN(selectedRN)"
+        <button class="btn btn-info btn-sm text-white" *ngIf="canReview(selectedRN)" (click)="reviewRN(selectedRN)"
           [disabled]="actionLoading">
           <i class="fa fa-search me-1"></i> Review
         </button>
-        <button class="btn btn-success btn-sm" *ngIf="canApprove(selectedRN) && auth.hasPermission('requisition:approve')" (click)="approveRN(selectedRN)"
+        <button class="btn btn-success btn-sm" *ngIf="canApprove(selectedRN)" (click)="approveRN(selectedRN)"
           [disabled]="actionLoading">
           <i class="fa fa-check me-1"></i> Approve
         </button>
-        <button class="btn btn-warning btn-sm" *ngIf="canIssue(selectedRN) && auth.hasPermission('requisition:issue')" (click)="openIssueModal()"
+        <button class="btn btn-warning btn-sm" *ngIf="canIssue(selectedRN)" (click)="openIssueModal()"
           [disabled]="actionLoading">
           <i class="fa fa-boxes me-1"></i> Issue Goods
         </button>
-        <button class="btn btn-outline-secondary btn-sm" *ngIf="canEdit(selectedRN) && auth.hasPermission('requisition:update')" (click)="openEditForm(selectedRN)">
+        <button class="btn btn-outline-secondary btn-sm" *ngIf="canEdit(selectedRN)" (click)="openEditForm(selectedRN)">
           <i class="fa fa-edit me-1"></i> Edit
         </button>
-        <button class="btn btn-outline-danger btn-sm" *ngIf="canReject(selectedRN) && auth.hasPermission('requisition:reject')" (click)="openRejectModal()">
+        <button class="btn btn-outline-danger btn-sm" *ngIf="canReject(selectedRN)" (click)="openRejectModal()">
           <i class="fa fa-times me-1"></i> Reject
         </button>
-        <button class="btn btn-outline-secondary btn-sm" *ngIf="canCancel(selectedRN) && auth.hasPermission('requisition:reject')" (click)="cancelRN(selectedRN)">
+        <button class="btn btn-outline-secondary btn-sm" *ngIf="canCancel(selectedRN)" (click)="cancelRN(selectedRN)">
           <i class="fa fa-ban me-1"></i> Cancel
         </button>
       </div>
@@ -304,6 +311,14 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Attachments: drawings, specs, quotations -->
+        <div class="card mb-3">
+          <div class="card-body">
+            <app-attachments entityType="requisition" [entityId]="selectedRN.id" [canEdit]="auth.hasPermission('requisition:update')"
+              title="Attachments" hint="Drawings, specifications, quotations, signed requisition"></app-attachments>
           </div>
         </div>
 

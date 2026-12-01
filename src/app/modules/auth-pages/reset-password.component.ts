@@ -1,8 +1,9 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import Swal from 'sweetalert2';
 
 @Component({
@@ -15,9 +16,9 @@ import Swal from 'sweetalert2';
         <div class="card border-0 box-shadow">
           <div class="card-body text-center pb-1">
             <div class="login-brand-wrapper">
-              <img src="assets/img/logo.png" alt="RAM Projects" class="login-brand-logo">
-              <h3 class="login-brand-title">RAM PROJECTS</h3>
-              <p class="login-brand-subtitle">Elite Infrastructure Solutions</p>
+              @if (themeSvc.logoUrl()) { <img [src]="themeSvc.logoUrl()" alt="Logo" class="login-brand-logo"> }
+              <h3 class="login-brand-title">{{ themeSvc.loginTitle() }}</h3>
+              <p class="login-brand-subtitle">{{ themeSvc.loginSubtitle() }}</p>
             </div>
             <h2>Reset Password</h2>
 
@@ -61,6 +62,9 @@ export class ResetPasswordComponent implements OnInit {
   newPassword = '';
   confirmPassword = '';
   loading = false;
+
+  // brand (logo / name) of this deployment, from the DB theme
+  themeSvc = inject(ThemeService);
 
   constructor(
     private route: ActivatedRoute,

@@ -1,5 +1,6 @@
-import { Component, OnInit, OnChanges, Input } from '@angular/core';
+import { inject, Component, OnInit, OnChanges, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -21,29 +22,34 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { CKEditorModule } from 'ng2-ckeditor';
 import { CKEDITOR_CONFIG } from '../../../../shared/utils/ckeditor-config';
 import Swal from 'sweetalert2';
+import { AttachmentsComponent } from '../../../../shared/components/attachments/attachments.component';
+import { ApprovalProgressComponent } from '../../../../shared/components/approval-progress/approval-progress.component';
+import { MaterialBudgetGuardService } from '../../../../core/services/material-budget-guard.service';
 
 @Component({
   selector: 'app-requisitions',
   standalone: true,
-  imports: [
+  imports: [ApprovalProgressComponent, 
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     SearchableSelectComponent,
-    CKEditorModule,
-  ],
+    CKEditorModule, AttachmentsComponent],
   templateUrl: './requisitions.component.html',
   styleUrls: ['./requisitions.component.css'],
 })
 export class RequisitionsComponent implements OnInit, OnChanges {
   ckeditorConfig = CKEDITOR_CONFIG;
   @Input() projectId = '';
+  // opened directly at /projects/:id/<tab> (not inside Procurement) → take the id from the URL
+  private routeRef = inject(ActivatedRoute);
 
   requisitions: any[] = [];
   filteredRequisitions: any[] = [];
   loading = false;
   searchTerm = '';
   statusFilter = '';
+  myTurnOnly = false;
   currentPage = 1;
   pageSize = 10;
   totalPages = 1;
@@ -106,12 +112,19 @@ export class RequisitionsComponent implements OnInit, OnChanges {
     private productSvc: ProductService,
     private unitSvc: UnitService,
     public auth: AuthService,
+    private budgetGuard: MaterialBudgetGuardService,
   ) {}
 
   ngOnInit() {
-    console.log('=== RequisitionsComponent ngOnInit ===', this.projectId);
+    if (!this.projectId) {
+      const id = this.routeRef.parent?.snapshot.paramMap.get('id') || this.routeRef.snapshot.paramMap.get('id');
+      if (id) this.projectId = id;
+    }
     if (this.projectId) {
       this.loadAll();
+      // ?open=<id> — a link from My Approvals / Store opens that requisition
+      const open = this.routeRef.snapshot.queryParamMap.get('open');
+      if (open) this.loadDetail(open);
     }
   }
 
@@ -203,7 +216,7 @@ export class RequisitionsComponent implements OnInit, OnChanges {
         r.requisitionNo?.toLowerCase().includes(s) ||
         r.siteLocation?.toLowerCase().includes(s);
       const matchStatus = !this.statusFilter || r.status === this.statusFilter;
-      return matchSearch && matchStatus;
+      return matchSearch && matchStatus && (!this.myTurnOnly || this.isMyTurn(r));
     });
     this.totalPages = Math.ceil(
       this.filteredRequisitions.length / this.pageSize,
@@ -282,13 +295,25 @@ export class RequisitionsComponent implements OnInit, OnChanges {
     this.view = 'form';
   }
 
-  onSubmit() {
+  async onSubmit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.saving = true;
     const val = this.form.value;
+    // Linganisha na Material Budget kabla ya kuhifadhi
+    const ok = await this.budgetGuard.confirm(
+      this.projectId,
+      (val.items || []).map((i: any) => ({
+        productId: i.productId,
+        description: i.description,
+        quantity: i.quantityOrdered,
+        unitPrice: i.unitPrice,
+      })),
+      { label: 'requisition' },
+    );
+    if (!ok) return;
+    this.saving = true;
     if (this.editMode && this.selectedRN) {
       this.projectSvc
         .updateRequisition(this.projectId, this.selectedRN.id, val)
@@ -414,10 +439,12 @@ export class RequisitionsComponent implements OnInit, OnChanges {
         this.projectSvc
           .approveRequisition(this.projectId, rn.id, { comment: r.value })
           .subscribe({
-            next: () => {
+            next: (res: any) => {
               this.actionLoading = false;
               this.loadDetail(rn.id);
               this.loadRequisitions();
+              // more approval levels to go (Workflow Settings) → not approved yet
+              if (res?.data?.approvalProgress) { Swal.fire({ icon: 'info', title: 'Approval recorded', text: res.message, timer: 2600, showConfirmButton: false }); return; }
               Swal.fire({
                 icon: 'success',
                 title: 'Approved!',
@@ -622,29 +649,30 @@ export class RequisitionsComponent implements OnInit, OnChanges {
     };
     return m[step] || '#9ca3af';
   }
-  canSubmit(rn: any) {
-    return rn.status === 'draft';
+  // Which buttons this user gets is decided by the API (`myActions`): the
+  // right status + HIS step permission + creator rules. Admins get every step.
+  private act(rn: any, action: string): boolean {
+    return Array.isArray(rn?.myActions) && rn.myActions.includes(action);
   }
-  canReview(rn: any) {
-    return rn.status === 'submitted';
+  canSubmit(rn: any) { return this.act(rn, 'submit'); }
+  canReview(rn: any) { return this.act(rn, 'review'); }
+  canApprove(rn: any) { return this.act(rn, 'approve'); }
+  canIssue(rn: any) { return this.act(rn, 'issue'); }
+  canReject(rn: any) { return this.act(rn, 'reject'); }
+  canEdit(rn: any) { return this.act(rn, 'edit'); }
+  canDelete(rn: any) { return this.act(rn, 'delete'); }
+  canCancel(rn: any) { return this.act(rn, 'cancel'); }
+
+  /** waiting for MY step (not just things I may edit/cancel) */
+  isMyTurn(rn: any): boolean {
+    return ['submit', 'review', 'approve', 'issue', 'createLpo'].some((a) => this.act(rn, a));
   }
-  canApprove(rn: any) {
-    return rn.status === 'reviewed';
+  get myTurnCount(): number {
+    return this.requisitions.filter((r) => this.isMyTurn(r)).length;
   }
-  canIssue(rn: any) {
-    return rn.status === 'approved';
-  }
-  canReject(rn: any) {
-    return !['issued', 'cancelled'].includes(rn.status);
-  }
-  canEdit(rn: any) {
-    return ['draft', 'rejected'].includes(rn.status);
-  }
-  canDelete(rn: any) {
-    return ['draft', 'rejected', 'cancelled'].includes(rn.status);
-  }
-  canCancel(rn: any) {
-    return !['issued', 'cancelled'].includes(rn.status);
+  toggleMyTurn(): void {
+    this.myTurnOnly = !this.myTurnOnly;
+    this.applyFilters();
   }
   changePage(p: number) {
     if (p >= 1 && p <= this.totalPages) this.currentPage = p;

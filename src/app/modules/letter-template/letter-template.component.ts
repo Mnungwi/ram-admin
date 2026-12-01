@@ -7,6 +7,7 @@ import { environment } from '../../../environments/environment';
 import { MediaLibraryModalComponent } from '../../shared/components/media-library-modal/media-library-modal.component';
 import { SERVER_ORIGIN } from '../../core/utils/avatar.util';
 import Swal from 'sweetalert2';
+import { invalidateCompanyBranding } from '../../shared/utils/pdf-letterhead';
 
 // One page that owns EVERY visual knob for official letters — identity
 // (logo/name/address/phone/email), accent color, font, sign-off phrase,
@@ -508,7 +509,8 @@ export class LetterTemplateComponent implements OnInit {
     this.http.put(`${this.adminApiUrl}/settings`, payload).subscribe({
       next: () => {
         this.saving.set(false);
-        Swal.fire({ icon: 'success', title: 'Saved', text: 'Letter template updated.', timer: 1600, showConfirmButton: false });
+        invalidateCompanyBranding(); // PDF/report headers pick up the new letterhead
+        Swal.fire({ icon: 'success', title: 'Saved', text: 'Letter template updated — used on letters and all PDF reports.', timer: 1600, showConfirmButton: false });
       },
       error: () => {
         this.saving.set(false);

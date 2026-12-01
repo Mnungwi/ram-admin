@@ -1,0 +1,129 @@
+<div class="ef-backdrop" (click)="closed.emit()"></div>
+<div class="ef-wrap">
+  <div class="ef-panel">
+    <div class="ef-head" [style.background]="'linear-gradient(135deg,' + typeMeta[f.type].color + ',' + typeMeta[f.type].color + 'cc)'">
+      <div class="ef-head-icon"><i class="fa {{ typeMeta[f.type].icon }}"></i></div>
+      <div class="flex-grow-1">
+        <div class="ef-head-sub">{{ isEdit ? 'Edit event' : 'New event' }}</div>
+        <input class="ef-title" [(ngModel)]="f.title" placeholder="What is happening?" maxlength="200" #titleInput>
+      </div>
+      <button class="ef-close" (click)="closed.emit()"><i class="fa fa-xmark"></i></button>
+    </div>
+
+    <div class="ef-body">
+      <!-- Aina -->
+      <div class="ef-label">Type</div>
+      <div class="ef-types">
+        @for (t of types; track t) {
+          <button type="button" class="ef-type" [class.active]="f.type === t"
+            [style.--c]="typeMeta[t].color" [style.--s]="typeMeta[t].soft" (click)="f.type = t">
+            <i class="fa {{ typeMeta[t].icon }}"></i><span>{{ typeMeta[t].label }}</span>
+          </button>
+        }
+      </div>
+
+      <!-- Muda -->
+      <div class="ef-grid mt-3">
+        <div class="ef-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="ef-label mb-0"><i class="fa fa-clock me-1"></i>When</div>
+            <label class="ef-switch"><input type="checkbox" [(ngModel)]="f.allDay"><span></span> All day</label>
+          </div>
+          <div class="row g-2">
+            <div class="col-7"><input type="date" class="form-control form-control-sm" [(ngModel)]="f.startDate" (ngModelChange)="onStartDateChange()"></div>
+            <div class="col-5">@if (!f.allDay) { <input type="time" class="form-control form-control-sm" [(ngModel)]="f.startTime"> }</div>
+            <div class="col-12 small text-muted">to</div>
+            <div class="col-7"><input type="date" class="form-control form-control-sm" [(ngModel)]="f.endDate" [min]="f.startDate"></div>
+            <div class="col-5">@if (!f.allDay) { <input type="time" class="form-control form-control-sm" [(ngModel)]="f.endTime"> }</div>
+          </div>
+        </div>
+        <div class="ef-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="ef-label mb-0"><i class="fa fa-hourglass-end me-1"></i>Due date</div>
+            <label class="ef-switch"><input type="checkbox" [(ngModel)]="f.hasDue"><span></span> Set</label>
+          </div>
+          @if (f.hasDue) {
+            <div class="row g-2">
+              <div class="col-7"><input type="date" class="form-control form-control-sm" [(ngModel)]="f.dueDate"></div>
+              <div class="col-5"><input type="time" class="form-control form-control-sm" [(ngModel)]="f.dueTime"></div>
+            </div>
+            <div class="small text-muted mt-2">Assignees must complete their action by this time.</div>
+          } @else {
+            <div class="small text-muted">No deadline. Switch on to set when the work must be done.</div>
+          }
+        </div>
+      </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-md-6">
+          <div class="ef-label"><i class="fa fa-building me-1"></i>Project</div>
+          <select class="form-control form-control-sm" [(ngModel)]="f.projectId" (ngModelChange)="onProjectChange()">
+            <option value="">General (no project)</option>
+            @for (p of projects; track p.id) { <option [value]="p.id">{{ p.projectCode ? p.projectCode + ' — ' : '' }}{{ p.name }}</option> }
+          </select>
+        </div>
+        <div class="col-md-6">
+          <div class="ef-label"><i class="fa fa-location-dot me-1"></i>Location</div>
+          <input class="form-control form-control-sm" [(ngModel)]="f.location" maxlength="200" placeholder="Site office, Block B…">
+        </div>
+        <div class="col-md-6">
+          <div class="ef-label">Priority</div>
+          <div class="ef-seg">
+            @for (p of priorities; track p) {
+              <button type="button" [class.active]="f.priority === p" [style.--c]="priorityMeta[p].color" (click)="f.priority = p">{{ priorityMeta[p].label }}</button>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Nani ataona event -->
+      <div class="ef-label mt-3"><i class="fa fa-eye me-1"></i>Who can see it</div>
+      <div class="ef-vis">
+        <button type="button" class="ef-vis-opt" [class.active]="f.visibility === 'team'" style="--c:#0ea5e9" (click)="f.visibility = 'team'">
+          <i class="fa fa-users"></i>
+          <div><b>Project team</b><small>{{ f.projectId ? 'Members of the selected project' : 'Everyone in the company' }}</small></div>
+        </button>
+        <button type="button" class="ef-vis-opt" [class.active]="f.visibility === 'participants'" style="--c:#7c3aed" (click)="f.visibility = 'participants'">
+          <i class="fa fa-user-lock"></i>
+          <div><b>Participants only</b><small>Only you, assignees and the people you invite</small></div>
+        </button>
+      </div>
+
+      @if (f.visibility === 'team') {
+        <div class="ef-vis-panel" style="--c:#0ea5e9">
+          <div class="ef-seg mb-2">
+            <button type="button" [class.active]="f.audience === 'all'" style="--c:#0ea5e9" (click)="f.audience = 'all'"><i class="fa fa-people-group me-1"></i>Whole team</button>
+            <button type="button" [class.active]="f.audience === 'selected'" style="--c:#0ea5e9" (click)="f.audience = 'selected'"><i class="fa fa-user-check me-1"></i>Choose team members</button>
+          </div>
+          @if (f.audience === 'selected') {
+            <app-people-picker [users]="viewerOptions" [(selected)]="f.viewerIds" color="#0ea5e9"
+              [placeholder]="teamIsRegistered ? 'Choose who in the team can see it…' : 'Choose who can see it…'"></app-people-picker>
+            @if (f.projectId && !teamIsRegistered) { <div class="small text-muted mt-1">This project has no registered team yet — showing all users.</div> }
+          }
+        </div>
+      } @else {
+        <div class="ef-vis-panel" style="--c:#7c3aed">
+          <div class="small text-muted mb-2">Participants can see the event and comment, but are not assigned the work.</div>
+          <app-people-picker [users]="users" [(selected)]="f.participantIds" color="#7c3aed" placeholder="Invite participants…"></app-people-picker>
+        </div>
+      }
+      <div class="ef-summary"><i class="fa fa-circle-info me-1"></i>Visible to: <b>{{ audienceSummary }}</b></div>
+
+      <!-- Assignees -->
+      <div class="ef-label mt-3"><i class="fa fa-user-check me-1"></i>Assign to</div>
+      <app-people-picker [users]="users" [(selected)]="f.assigneeIds" color="#6366f1" placeholder="Search people to assign the work to…"></app-people-picker>
+      <div class="small text-muted mt-1">Assignees do the work: they can record actions taken and mark their part done.</div>
+
+      <div class="ef-label mt-3"><i class="fa fa-scroll me-1"></i>Instructions / agenda</div>
+      <textarea class="form-control" rows="4" [(ngModel)]="f.description" placeholder="What must be done, who does what, what to bring…"></textarea>
+    </div>
+
+    <div class="ef-foot">
+      <button class="btn btn-light btn-sm" (click)="closed.emit()">Cancel</button>
+      <button class="btn btn-sm ef-save" [style.background]="typeMeta[f.type].color" [disabled]="saving" (click)="save()">
+        @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="fa fa-check me-1"></i> }
+        {{ isEdit ? 'Save changes' : 'Create event' }}
+      </button>
+    </div>
+  </div>
+</div>

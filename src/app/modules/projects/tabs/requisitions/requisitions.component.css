@@ -110,3 +110,10 @@
 table {
   overflow: visible !important;
 }
+
+/* "Waiting for me" — requisitions at the current user's workflow step */
+.my-turn-btn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--border-color, #e5e7eb); background: #fff; color: #374151; font-weight: 600; white-space: nowrap; border-radius: 8px; }
+.my-turn-btn:hover { border-color: #f59e0b; color: #b45309; }
+.my-turn-btn.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.my-turn-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ef4444; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.my-turn-btn.on .my-turn-count { background: #fff; color: #b45309; }

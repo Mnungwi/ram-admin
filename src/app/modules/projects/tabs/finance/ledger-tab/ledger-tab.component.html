@@ -1,0 +1,262 @@
+<!-- Summary -->
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="ledger-stat">
+      <div class="ledger-stat-icon" style="background:#eff6ff;color:#1a56db"><i class="fa fa-wallet"></i></div>
+      <div>
+        <div class="ledger-stat-lbl">Total Spending</div>
+        <div class="ledger-stat-val">{{fmt(grandTotal)}} <small>TZS</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="ledger-stat">
+      <div class="ledger-stat-icon" style="background:#f0fdf4;color:#16a34a"><i class="fa fa-check-circle"></i></div>
+      <div>
+        <div class="ledger-stat-lbl">Paid</div>
+        <div class="ledger-stat-val text-success">{{fmt(grandPaid)}} <small>TZS</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="ledger-stat">
+      <div class="ledger-stat-icon" style="background:#fef2f2;color:#dc2626"><i class="fa fa-hourglass-half"></i></div>
+      <div>
+        <div class="ledger-stat-lbl">Outstanding</div>
+        <div class="ledger-stat-val text-danger">{{fmt(grandBalance)}} <small>TZS</small></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Type breakdown (pia ni filter) -->
+<div class="row g-3 mb-3">
+  <div class="col-md-3 col-sm-6" *ngFor="let t of types">
+    <div class="ledger-type-card" [class.active]="typeFilter === t" (click)="setType(t)">
+      <div class="ledger-type-icon" [style.background]="typeMeta[t].color + '1a'" [style.color]="typeMeta[t].color">
+        <i class="fa {{typeMeta[t].icon}}"></i>
+      </div>
+      <div class="flex-grow-1">
+        <div class="small fw-semibold">{{typeMeta[t].label}}s</div>
+        <div class="xsmall text-muted">{{typeCount(t)}} records</div>
+      </div>
+      <div class="fw-bold">{{fmt(typeTotal(t))}}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <!-- Toolbar -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <h6 class="fw-semibold mb-0">Payments &amp; Expenses <span class="text-muted fw-normal small">({{filtered.length}})</span></h6>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="ledger-search">
+          <i class="fa fa-search"></i>
+          <input type="text" placeholder="Search..." [(ngModel)]="search" (input)="applyFilters()">
+        </div>
+        <select class="form-control form-control-sm" style="width:150px" [(ngModel)]="typeFilter" (change)="statusFilter=''; applyFilters()">
+          <option value="">All Types</option>
+          <option *ngFor="let t of types" [value]="t">{{typeMeta[t].label}}</option>
+        </select>
+        <select class="form-control form-control-sm" style="width:140px" [(ngModel)]="statusFilter" (change)="applyFilters()">
+          <option value="">All Status</option>
+          <option *ngFor="let s of statusOptions" [value]="s">{{s}}</option>
+        </select>
+        <div class="ledger-dates">
+          <input type="date" [(ngModel)]="startDate" (change)="applyFilters()">
+          <span class="text-muted small">—</span>
+          <input type="date" [(ngModel)]="endDate" (change)="applyFilters()">
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" *ngIf="typeFilter || statusFilter || search || startDate || endDate" (click)="clearFilters()">
+          <i class="fa fa-times me-1"></i> Clear
+        </button>
+
+        <!-- Ripoti: preview + download -->
+        <div class="ledger-new">
+          <button class="btn btn-outline-secondary btn-sm" (click)="toggleReportMenu($event)" [disabled]="loading || buildingReport">
+            <span *ngIf="buildingReport" class="spinner-border spinner-border-sm me-1"></span>
+            <i *ngIf="!buildingReport" class="fa fa-file-pdf me-1"></i> Reports <i class="fa fa-chevron-down ms-1" style="font-size:10px"></i>
+          </button>
+          <div class="ledger-new-menu" *ngIf="showReportMenu" (click)="$event.stopPropagation()">
+            <div class="menu-hint" *ngIf="hasActiveFilters"><i class="fa fa-filter me-1"></i>Current filters (status/date/search) apply</div>
+            <button (click)="openReport('all')">
+              <i class="fa fa-layer-group" style="color:#111827"></i>
+              <div>
+                <div class="fw-semibold small">Full statement</div>
+                <div class="xsmall text-muted">Technicians, supplier invoices &amp; expenses</div>
+              </div>
+            </button>
+            <button (click)="openReport('labour')">
+              <i class="fa {{typeMeta.labour.icon}}" [style.color]="typeMeta.labour.color"></i>
+              <div>
+                <div class="fw-semibold small">Technician payment history</div>
+                <div class="xsmall text-muted">By technician, jobs, qty × rate</div>
+              </div>
+            </button>
+            <button (click)="openReport('invoice')">
+              <i class="fa {{typeMeta.invoice.icon}}" [style.color]="typeMeta.invoice.color"></i>
+              <div>
+                <div class="fw-semibold small">Supplier invoices &amp; payments</div>
+                <div class="xsmall text-muted">By supplier, balances, payment history</div>
+              </div>
+            </button>
+            <button (click)="openInvoicePaymentHistory()">
+              <i class="fa fa-clock-rotate-left" style="color:#16a34a"></i>
+              <div>
+                <div class="fw-semibold small">Invoice payment history</div>
+                <div class="xsmall text-muted">Every payment on supplier invoices — filter, attachments, PDF/Excel</div>
+              </div>
+            </button>
+            <button (click)="openReport('other')">
+              <i class="fa {{typeMeta.other.icon}}" [style.color]="typeMeta.other.color"></i>
+              <div>
+                <div class="fw-semibold small">Other payments history</div>
+                <div class="xsmall text-muted">Permits, utilities, consultants, rent… by category</div>
+              </div>
+            </button>
+            <button (click)="openReport('expense')">
+              <i class="fa {{typeMeta.expense.icon}}" [style.color]="typeMeta.expense.color"></i>
+              <div>
+                <div class="fw-semibold small">Expenses history</div>
+                <div class="xsmall text-muted">By category</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="ledger-new" *ngIf="canCreateAny">
+          <button class="btn btn-primary btn-sm" (click)="toggleNewMenu($event)">
+            <i class="fa fa-plus me-1"></i> New <i class="fa fa-chevron-down ms-1" style="font-size:10px"></i>
+          </button>
+          <div class="ledger-new-menu" *ngIf="showNewMenu" (click)="$event.stopPropagation()">
+            <ng-container *ngFor="let t of types">
+              <button *ngIf="canCreate(t)" (click)="createNew(t)">
+                <i class="fa {{typeMeta[t].icon}}" [style.color]="typeMeta[t].color"></i>
+                <div>
+                  <div class="fw-semibold small">{{typeMeta[t].label}}</div>
+                  <div class="xsmall text-muted" [ngSwitch]="t">
+                    <span *ngSwitchCase="'labour'">Pay a technician (fingerprint confirmation)</span>
+                    <span *ngSwitchCase="'invoice'">Supplier bill / LPO, approval &amp; part payments</span>
+                    <span *ngSwitchCase="'expense'">Other costs: fuel, transport, etc.</span>
+                  </div>
+                </div>
+              </button>
+            </ng-container>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="loading" class="text-center py-5">
+      <div class="spinner-border text-primary"></div>
+    </div>
+
+    <div class="table-responsive" *ngIf="!loading">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-header">
+          <tr>
+            <th>#</th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Reference</th>
+            <th>Description</th>
+            <th>Payee</th>
+            <th>Activity</th>
+            <th class="text-right">Amount</th>
+            <th class="text-right">Paid</th>
+            <th class="text-right">Balance</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of filtered; let i = index">
+            <td class="text-muted">{{i + 1}}</td>
+            <td class="small text-nowrap">{{r.date | date:'dd MMM yyyy'}}</td>
+            <td>
+              <span class="type-pill" [style.background]="typeMeta[r.type].color + '1a'" [style.color]="typeMeta[r.type].color">
+                <i class="fa {{typeMeta[r.type].icon}} me-1"></i>{{typeMeta[r.type].label}}
+              </span>
+            </td>
+            <td class="small text-primary fw-medium text-nowrap">
+              <i *ngIf="r.type === 'labour' && r.source.jobRate" class="fa fa-hammer me-1" [title]="r.source.jobRate.title"></i>{{r.reference}}
+            </td>
+            <td>{{r.description}}</td>
+            <td class="small">
+              <a *ngIf="canShowHistory(r)" href="javascript:void(0)" (click)="openHistory(r)" title="Payment history">{{r.payee}}</a>
+              <span *ngIf="!canShowHistory(r)">{{r.payee}}</span>
+              <i *ngIf="r.biometricVerified" class="bi bi-fingerprint text-success ms-1" title="Paid with fingerprint confirmation"></i>
+            </td>
+            <td class="small text-muted">{{r.activity}}</td>
+            <td class="text-right fw-semibold text-nowrap">{{fmt(r.amount)}}</td>
+            <td class="text-right text-success text-nowrap">{{fmt(r.paid)}}</td>
+            <td class="text-right text-nowrap" [class.text-danger]="r.balance > 0">{{fmt(r.balance)}}</td>
+            <td><span class="status-badge" [ngClass]="getStatusClass(r.status)">{{r.status}}</span></td>
+            <td>
+              <div class="action-btns">
+                <!-- Technician payment -->
+                <ng-container *ngIf="r.type === 'labour'">
+                  <button class="btn-icon" title="Approve payment" *ngIf="can(r, 'approve')" (click)="approvePayment(r)">
+                    <i class="fa fa-check-circle text-success"></i>
+                  </button>
+                  <button class="btn-icon" title="Pay with recipient's fingerprint"
+                    *ngIf="can(r, 'pay')" (click)="payTechnician(r)">
+                    <i class="bi bi-fingerprint text-success"></i>
+                  </button>
+                  <button class="btn-icon" title="Verify recipient's fingerprint"
+                    *ngIf="r.status === 'Paid' && r.biometricVerified && auth.hasPermission('payment:approve')" (click)="verifyFingerprint(r)">
+                    <i class="bi bi-shield-check text-warning"></i>
+                  </button>
+                </ng-container>
+                <!-- Supplier invoice -->
+                <ng-container *ngIf="r.type === 'invoice'">
+                  <button class="btn-icon" title="Approve"
+                    *ngIf="can(r, 'approve')" (click)="approveInvoice(r)">
+                    <i class="fa fa-check"></i>
+                  </button>
+                  <button class="btn-icon" title="Record Payment"
+                    *ngIf="can(r, 'recordPayment')" (click)="invoicePayments(r)">
+                    <i class="fa fa-dollar-sign text-success"></i>
+                  </button>
+                  <button class="btn-icon" title="View Payment History" *ngIf="r.status === 'Paid'" (click)="invoicePayments(r)">
+                    <i class="fa fa-history text-primary"></i>
+                  </button>
+                </ng-container>
+                <button class="btn-icon att-btn" title="Attachments" (click)="openAttachments(r)">
+                  <i class="fa fa-paperclip"></i><span class="att-n" *ngIf="attCounts[r.id]">{{attCounts[r.id]}}</span>
+                </button>
+                <button *ngIf="canEdit(r)" class="btn-icon" title="Edit" (click)="edit(r)"><i class="fa fa-edit"></i></button>
+                <button *ngIf="canEdit(r)" class="btn-icon danger" title="Delete" (click)="remove(r)"><i class="fa fa-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+          <tr class="table-footer-row fw-semibold" *ngIf="filtered.length > 0">
+            <td colspan="7" class="text-end">Total</td>
+            <td class="text-right fw-bold text-primary text-nowrap">{{fmt(sum(filtered, 'amount'))}}</td>
+            <td class="text-right fw-bold text-success text-nowrap">{{fmt(sum(filtered, 'paid'))}}</td>
+            <td class="text-right fw-bold text-danger text-nowrap">{{fmt(sum(filtered, 'balance'))}}</td>
+            <td colspan="2"></td>
+          </tr>
+          <tr *ngIf="filtered.length === 0">
+            <td colspan="12" class="text-center text-muted py-4">No records found</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ATTACHMENTS -->
+<app-attachments-modal *ngIf="att" [entityType]="att.type" [entityId]="att.id" [heading]="att.heading" [hint]="att.hint"
+  [canEdit]="att.canEdit" (countChange)="onAttCount($event)" (closed)="att = null"></app-attachments-modal>
+
+<!-- PREVIEW YA RIPOTI (PDF) + DOWNLOAD PDF/EXCEL -->
+<app-report-preview *ngIf="report" [report]="report" (closed)="report = null"></app-report-preview>
+<app-invoice-payment-history *ngIf="showInvoicePayments" [projectId]="projectId" [projectName]="projectName" (closed)="showInvoicePayments = false"></app-invoice-payment-history>
+
+<!-- Tab components zilizopo: zinapakia data na kutoa modal zao (fomu, fingerprint, approve, malipo ya awamu) -->
+<app-payments-tab [projectId]="projectId" [embedded]="true" (dataChange)="onPayments($event)"></app-payments-tab>
+<app-invoices-tab [projectId]="projectId" [embedded]="true" (dataChange)="onInvoices($event)"></app-invoices-tab>
+<app-expenses-tab [projectId]="projectId" [embedded]="true" (dataChange)="onExpenses($event)"></app-expenses-tab>
+<app-other-payments-tab [projectId]="projectId" [embedded]="true" (dataChange)="onOthers($event)"></app-other-payments-tab>

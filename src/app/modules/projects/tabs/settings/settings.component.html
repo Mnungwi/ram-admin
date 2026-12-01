@@ -160,6 +160,16 @@
         </div>
       </div>
 
+      <!-- ─── TEAM ─────────────────────────────────────────────────────── -->
+      <div *ngIf="activeSection==='team'">
+        <app-team></app-team>
+      </div>
+
+      <!-- ─── STOREKEEPERS ─────────────────────────────────────────────── -->
+      <div *ngIf="activeSection==='storekeepers'">
+        <app-project-storekeepers></app-project-storekeepers>
+      </div>
+
       <!-- ─── STAKEHOLDERS ─────────────────────────────────────────────── -->
       <div *ngIf="activeSection==='stakeholders'">
 
@@ -479,6 +489,10 @@
               <app-searchable-select formControlName="stakeholderId" [options]="stakeholderOptions"
                 placeholder="Select from directory..." searchPlaceholder="Search stakeholders...">
               </app-searchable-select>
+              <div class="small mt-1 d-flex gap-3">
+                <a *ngIf="auth.hasPermission('stakeholder:create')" href="/stakeholders?new=1" target="_blank"><i class="fa fa-plus me-1"></i>Not in the list? Create a new stakeholder</a>
+                <a href="javascript:void(0)" (click)="loadStakeholderData()"><i class="fa fa-rotate me-1"></i>Refresh list</a>
+              </div>
               <div class="text-danger small mt-1" *ngIf="sf['stakeholderId'].invalid && sf['stakeholderId'].touched">
                 Stakeholder is required.
               </div>

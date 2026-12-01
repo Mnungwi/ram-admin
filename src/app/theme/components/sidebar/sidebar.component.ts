@@ -4,6 +4,8 @@ import { Settings } from '../../../app.settings.model';
 import { MenuService } from '../menu/menu.service';
 import { Menu } from '../menu/menu.model';
 import { ThemeService } from '../../../core/services/theme.service';
+import { AuthService } from '../../../core/services/auth.service';
+import { resolveAvatarUrl } from '../../../core/utils/avatar.util';
 
 @Component({
   selector: 'app-sidebar',
@@ -15,7 +17,7 @@ import { ThemeService } from '../../../core/services/theme.service';
 export class SidebarComponent implements OnInit {
   public settings: Settings;
   public menuItems: Array<Menu>;
-  constructor(public appSettings:AppSettings, public menuService:MenuService, public themeSvc: ThemeService) {
+  constructor(public appSettings:AppSettings, public menuService:MenuService, public themeSvc: ThemeService, public auth: AuthService) {
       this.settings = this.appSettings.settings;
       this.menuItems = this.menuService.getVerticalMenuItems();
   }
@@ -39,6 +41,8 @@ export class SidebarComponent implements OnInit {
     });
     this.menuItems = newArr;
   }
+
+  public avatarUrl(a?: string) { return resolveAvatarUrl(a); }
 
   public closeSubMenus(){
     const menu = document.querySelector("#menu0");

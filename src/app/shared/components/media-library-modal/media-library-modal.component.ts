@@ -52,7 +52,9 @@ export class MediaLibraryModalComponent implements OnInit {
     this.mediaSvc.list(params).subscribe({
       next: (res: any) => {
         const items = res?.data?.rows || res?.data || [];
-        this.totalCount = res?.data?.count || items.length;
+        // the API returns the total in "pagination.total" — reading only
+        // data.count made every library look like it had just one page
+        this.totalCount = Number(res?.pagination?.total ?? res?.data?.count ?? items.length) || 0;
         
         if (append) {
           this.mediaItems = [...this.mediaItems, ...items];
@@ -73,6 +75,12 @@ export class MediaLibraryModalComponent implements OnInit {
   onSearch(): void {
     this.page = 1;
     this.loadMedia(false);
+  }
+
+  /** grid scrolled near its bottom → next page (infinite scroll) */
+  onGridScroll(ev: Event): void {
+    const el = ev.target as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) this.loadMore();
   }
 
   loadMore(): void {

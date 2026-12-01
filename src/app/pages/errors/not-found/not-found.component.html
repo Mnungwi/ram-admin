@@ -7,17 +7,12 @@
             <div class="card-body text-center">
 
                 <h1 class="display-1">404</h1>
-                <h6 class="card-title">Opps, it seems that this page does not exist.</h6>
-                <p class="card-text"> If you are sure it should, search for it.</p>
-
-                <form method="get">
-                    <div class="form-group">
-                        <input class="form-control" placeholder="Enter search keyword..." type="text">
-                    </div>
-                    <div class="form-group">
-                        <button class="btn" type="button" (click)="searchResult()"><i class="fa fa-search"></i> Submit</button>
-                    </div>
-                </form>
+                <h6 class="card-title">Oops, this page does not exist.</h6>
+                <p class="card-text">The link may be old or mistyped.</p>
+                <div class="d-flex justify-content-center gap-2 mt-3">
+                    <button class="btn btn-outline-secondary" type="button" (click)="goBack()"><i class="fa fa-arrow-left mr-1"></i> Go back</button>
+                    <button class="btn btn-primary" type="button" (click)="goHome()"><i class="fa fa-home mr-1"></i> Dashboard</button>
+                </div>
              
             </div>
         </div>

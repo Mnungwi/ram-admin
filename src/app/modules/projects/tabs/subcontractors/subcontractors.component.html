@@ -171,8 +171,7 @@
       <div class="mb-3" *ngIf="auth.hasPermission('subcontractor:update')">
         <label class="form-label">Category (optional)</label>
         <input class="form-control mb-2" [(ngModel)]="docCategory" placeholder="e.g. Contract, Insurance, License">
-        <input type="file" class="form-control" (change)="onFileSelected($event)" [disabled]="uploadingDoc">
-        <div class="text-muted text-small mt-1" *ngIf="uploadingDoc"><i class="bi bi-arrow-repeat"></i> Uploading...</div>
+        <app-file-drop [keepList]="false" [busy]="uploadingDoc" label="Choose a file to upload" (picked)="onFileSelected($event)"></app-file-drop>
       </div>
 
       <div *ngIf="!docsFor?.documents?.length" class="text-muted text-center py-3">No documents uploaded yet.</div>
@@ -186,7 +185,8 @@
           </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <a [href]="downloadUrl(d.id)" target="_blank" class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i></a>
+          <button type="button" class="btn btn-sm btn-outline-secondary" title="Preview" (click)="previewDoc(docsFor?.documents, d)"><i class="bi bi-eye"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-primary" title="Download" (click)="downloadDoc(d)"><i class="bi bi-download"></i></button>
           <button class="btn btn-sm btn-outline-danger" (click)="deleteDoc(d.id)" *ngIf="auth.hasPermission('subcontractor:update')"><i class="bi bi-trash"></i></button>
         </div>
       </div>

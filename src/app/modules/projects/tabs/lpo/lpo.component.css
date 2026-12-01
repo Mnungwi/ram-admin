@@ -62,3 +62,39 @@
 .lpo-add-comment { border-top:1px solid #f3f4f6; padding-top:16px; }
 
 .text-right { text-align:right !important; }
+
+/* ── Prices (entered at "Mark as Sent") ── */
+.lpo-price-pending { display:inline-flex; align-items:center; font-size:11.5px; font-weight:600; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:999px; padding:2px 10px; white-space:nowrap; }
+.lpo-price-note { display:flex; gap:8px; align-items:flex-start; margin:0; padding:12px 18px; font-size:12.5px; color:#1e40af; background:#eff6ff; border-top:1px solid #dbeafe; }
+.lpo-price-note i { margin-top:2px; }
+.lpo-doc-actions { display:flex; gap:6px; padding-left:8px; margin-left:2px; border-left:1px solid #e5e7eb; }
+
+/* ── Modals ── */
+.lpo-modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:1060; display:flex; align-items:center; justify-content:center; padding:16px; }
+.lpo-modal { background:#fff; border-radius:16px; width:100%; max-width:860px; max-height:calc(100vh - 32px); display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,.3); overflow:hidden; }
+.lpo-modal-xl { max-width:1000px; height:calc(100vh - 32px); }
+.lpo-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #eef2f7; }
+.lpo-modal-head .close { font-size:26px; line-height:1; opacity:.6; background:none; border:0; }
+.lpo-modal-body { padding:16px 20px; overflow:auto; }
+.lpo-modal-foot { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px; border-top:1px solid #eef2f7; background:#fafbfc; }
+.lpo-price-table th { font-size:11.5px; text-transform:uppercase; letter-spacing:.3px; color:#64748b; background:#f8fafc; white-space:nowrap; }
+.lpo-price-table td { vertical-align:middle; font-size:13px; }
+.lpo-price-bottom { display:flex; gap:16px; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; margin-top:14px; }
+.lpo-price-fields { display:flex; gap:12px; flex:1; min-width:260px; flex-wrap:wrap; }
+.lpo-price-totals { min-width:240px; background:#f8fafc; border:1px solid #eef2f7; border-radius:12px; padding:10px 14px; }
+.lpo-price-totals > div { display:flex; justify-content:space-between; gap:16px; font-size:13px; padding:3px 0; color:#475569; }
+.lpo-price-totals > div.grand { border-top:1px dashed #cbd5e1; margin-top:4px; padding-top:7px; font-size:15px; color:#1e3a8a; }
+.lpo-preview-body { flex:1; background:#e2e8f0; display:flex; }
+.lpo-preview-body iframe { flex:1; width:100%; border:0; background:#fff; }
+
+@media (max-width: 576px) {
+  .lpo-doc-actions { border-left:0; padding-left:0; margin-left:0; }
+  .lpo-modal-head, .lpo-modal-body, .lpo-modal-foot { padding-left:14px; padding-right:14px; }
+}
+
+/* "Waiting for me" — LPOs at the current user's workflow step */
+.my-turn-btn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--border-color, #e5e7eb); background: #fff; color: #374151; font-weight: 600; white-space: nowrap; border-radius: 8px; }
+.my-turn-btn:hover { border-color: #f59e0b; color: #b45309; }
+.my-turn-btn.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.my-turn-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ef4444; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.my-turn-btn.on .my-turn-count { background: #fff; color: #b45309; }

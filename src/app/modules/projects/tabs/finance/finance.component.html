@@ -30,7 +30,7 @@
       <div class="stat-card">
         <div class="stat-icon purple"><i class="fa fa-file-invoice"></i></div>
         <div class="stat-info">
-          <div class="stat-label">Total Committed</div>
+          <div class="stat-label" title="Approved/ordered (invoices, LPOs, technician payments) but not yet paid">Awaiting Payment</div>
           <div class="stat-value">{{fmt(overview.totalCommitted)}}</div>
           <div class="stat-sub text-muted">{{pct(overview.totalCommitted, overview.totalBudget)}} of Budget</div>
         </div>
@@ -73,14 +73,11 @@
     <button class="ftab-btn" [class.active]="activeTab==='budget'" (click)="setTab('budget')">
       <i class="fa fa-chart-pie me-1"></i> Budget
     </button>
-    <button class="ftab-btn" [class.active]="activeTab==='payments'" (click)="setTab('payments')">
-      <i class="fa fa-money-bill me-1"></i> Payments
+    <button class="ftab-btn" [class.active]="activeTab==='material'" (click)="setTab('material')">
+      <i class="fa fa-cubes me-1"></i> Material Budget
     </button>
-    <button class="ftab-btn" [class.active]="activeTab==='invoices'" (click)="setTab('invoices')">
-      <i class="fa fa-file-invoice me-1"></i> Invoices
-    </button>
-    <button class="ftab-btn" [class.active]="activeTab==='expenses'" (click)="setTab('expenses')">
-      <i class="fa fa-receipt me-1"></i> Expenses
+    <button class="ftab-btn" [class.active]="activeTab==='ledger'" (click)="setTab('ledger')">
+      <i class="fa fa-money-bill me-1"></i> Payments &amp; Expenses
     </button>
     <button class="ftab-btn" [class.active]="activeTab==='retention'" (click)="setTab('retention')">
       <i class="fa fa-shield-alt me-1"></i> Retention
@@ -88,8 +85,8 @@
     <button class="ftab-btn" [class.active]="activeTab==='taxes'" (click)="setTab('taxes')">
       <i class="fa fa-percent me-1"></i> Taxes
     </button>
-    <button class="ftab-btn" [class.active]="activeTab==='funding'" (click)="setTab('funding')">
-      <i class="fa fa-landmark me-1"></i> Funding Sources
+    <button class="ftab-btn" [class.active]="activeTab==='ipc'" (click)="setTab('ipc')" title="Interim Payment Certificates — payments from the client">
+      <i class="fa fa-file-signature me-1"></i> IPC (Certificates)
     </button>
     <button class="ftab-btn" [class.active]="activeTab==='sitefund'" (click)="setTab('sitefund')">
       <i class="fa fa-hand-holding-usd me-1"></i> Site Fund
@@ -98,11 +95,12 @@
 
   <!-- Kila tab ni standalone component yake, projectId inapitishwa chini -->
   <app-budget-tab *ngIf="activeTab==='budget'" [projectId]="projectId" [overview]="overview"></app-budget-tab>
-  <app-payments-tab *ngIf="activeTab==='payments'" [projectId]="projectId"></app-payments-tab>
-  <app-invoices-tab *ngIf="activeTab==='invoices'" [projectId]="projectId"></app-invoices-tab>
-  <app-expenses-tab *ngIf="activeTab==='expenses'" [projectId]="projectId"></app-expenses-tab>
+  <app-material-budget-tab *ngIf="activeTab==='material'" [projectId]="projectId"></app-material-budget-tab>
+  <!-- Payments + Invoices + Expenses kwa pamoja -->
+  <app-ledger-tab *ngIf="activeTab==='ledger'" [projectId]="projectId"></app-ledger-tab>
   <app-retention-tab *ngIf="activeTab==='retention'" [projectId]="projectId" [overview]="overview"></app-retention-tab>
   <app-taxes-tab *ngIf="activeTab==='taxes'" [projectId]="projectId"></app-taxes-tab>
-  <app-funding-sources-tab *ngIf="activeTab==='funding'" [projectId]="projectId"></app-funding-sources-tab>
+  <!-- IPC (Interim Payment Certificates) — imechukua nafasi ya Funding Sources -->
+  <app-ipc-tab *ngIf="activeTab==='ipc'" [projectId]="projectId" (changed)="loadOverview()"></app-ipc-tab>
   <app-site-fund-tab *ngIf="activeTab==='sitefund'" [projectId]="projectId"></app-site-fund-tab>
 </div>
