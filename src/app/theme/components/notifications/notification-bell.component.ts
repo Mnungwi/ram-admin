@@ -128,8 +128,9 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    // Kila sekunde 20: notification mpya (k.m. event mpya) inaonekana kama popup juu
-    this.svc.startPolling(20000);
+    // Kila sekunde 30: notification mpya (k.m. event mpya) inaonekana kama popup juu.
+    // Inasimama tab ikifichwa na inapunguza kasi server ikikataa (angalia NotificationService).
+    this.svc.startPolling(30000);
   }
 
   trackId = (_: number, n: AppNotification) => n.id;

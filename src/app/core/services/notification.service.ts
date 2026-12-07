@@ -52,18 +52,22 @@ export class NotificationService {
     );
   }
 
-  refreshCount(): void {
+  refreshCount(done?: (ok: boolean) => void): void {
     this.http
       .get<{ success: boolean; data: { count: number } }>(`${this.base}/unread-count`)
       .subscribe({
         next: (r) => {
-          if (!r?.success) return;
-          const count = r.data.count || 0;
-          this.unread.set(count);
-          // Idadi ikiongezeka → leta za hivi karibuni na uonyeshe popup kwa mpya tu
-          if (count > this.lastCount || !this.primed) this.checkNew();
-          this.lastCount = count;
+          if (r?.success) {
+            const count = r.data.count || 0;
+            this.unread.set(count);
+            // Idadi ikiongezeka → leta za hivi karibuni na uonyeshe popup kwa mpya tu
+            if (count > this.lastCount || !this.primed) this.checkNew();
+            this.lastCount = count;
+          }
+          done?.(!!r?.success);
         },
+        // 429 / server down / offline → polling slows down (see tick); no console error
+        error: () => done?.(false),
       });
   }
 
@@ -132,17 +136,51 @@ export class NotificationService {
     );
   }
 
-  /** Poll the unread count every `ms` while the app is open. Safe to call twice. */
-  startPolling(ms = 60000): void {
-    if (this.pollHandle) return;
-    this.refreshCount();
-    this.pollHandle = setInterval(() => this.refreshCount(), ms);
+  /**
+   * Poll the unread count every `ms` while the app is open. Safe to call twice.
+   *  • paused while the browser tab is hidden; checks at once when it is shown again
+   *  • after a failed request (429, server down, offline) the wait doubles,
+   *    up to 5 minutes, and returns to `ms` after the next success
+   */
+  startPolling(ms = 30000): void {
+    if (this.polling) return;
+    this.polling = true;
+    this.pollMs = ms;
+    this.delay = ms;
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.tick();
   }
 
   stopPolling(): void {
-    if (this.pollHandle) {
-      clearInterval(this.pollHandle);
-      this.pollHandle = null;
-    }
+    this.polling = false;
+    clearTimeout(this.pollHandle);
+    this.pollHandle = null;
+    document.removeEventListener('visibilitychange', this.onVisibility);
+  }
+
+  private polling = false;
+  private inFlight = false;
+  private pollMs = 30000;
+  private delay = 30000;
+  private static readonly MAX_DELAY = 5 * 60 * 1000;
+
+  private onVisibility = (): void => {
+    if (!this.polling) return;
+    clearTimeout(this.pollHandle);
+    this.pollHandle = null;
+    if (!document.hidden) this.tick(); // back on the tab → check now
+  };
+
+  private tick(): void {
+    this.pollHandle = null;
+    if (!this.polling || document.hidden || this.inFlight) return;
+    this.inFlight = true;
+    this.refreshCount((ok) => {
+      this.inFlight = false;
+      if (!this.polling) return;
+      this.delay = ok ? this.pollMs : Math.min(this.delay * 2, NotificationService.MAX_DELAY);
+      clearTimeout(this.pollHandle);
+      this.pollHandle = document.hidden ? null : setTimeout(() => this.tick(), this.delay);
+    });
   }
 }
